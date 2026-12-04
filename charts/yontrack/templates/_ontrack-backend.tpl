@@ -39,6 +39,9 @@ Volume mounts of the Yontrack backend container, shared by the Deployment and th
 Environment of the Yontrack backend container, shared by the Deployment and the contract migrations Job
 */}}
 {{- define "ontrack.backend.env" -}}
+{{- /* Variables set in ontrack.env or ontrack.envMap: the chart does not write those it would otherwise set (#167, #215) */}}
+{{- $userEnv := keys (.Values.ontrack.envMap | default dict) }}
+{{- range .Values.ontrack.env }}{{ $userEnv = append $userEnv .name }}{{ end -}}
 ########################################
 # General configuration
 ########################################
@@ -82,12 +85,7 @@ Environment of the Yontrack backend container, shared by the Deployment and the 
 - name: SPRING_DATASOURCE_PASSWORD
   value: {{ .Values.postgresql.auth.password | quote }}
 {{- end }}
-{{- $poolSizeVariable := "SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE" }}
-{{- $poolSizeOverridden := hasKey (.Values.ontrack.envMap | default dict) $poolSizeVariable }}
-{{- range .Values.ontrack.env }}
-{{- if eq .name $poolSizeVariable }}{{ $poolSizeOverridden = true }}{{ end }}
-{{- end }}
-{{- if not $poolSizeOverridden }}
+{{- if not (has "SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE" $userEnv) }}
 # Main connection pool, counted in the connection budget of the bundled Postgres (unless set in ontrack.env or ontrack.envMap)
 - name: SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE
   value: {{ .Values.ontrack.database.poolSize | quote }}
@@ -163,16 +161,20 @@ Environment of the Yontrack backend container, shared by the Deployment and the 
 {{- if .Values.rabbitmq.local }}
 - name: SPRING_RABBITMQ_HOST
   value: {{ include "ontrack.rabbitmq.fullname" . | quote }}
+{{- if not (has "SPRING_RABBITMQ_USERNAME" $userEnv) }}
 - name: SPRING_RABBITMQ_USERNAME
   valueFrom:
     secretKeyRef:
       name: {{ include "ontrack.rabbitmq.fullname" . | quote }}
       key: username
+{{- end }}
+{{- if not (has "SPRING_RABBITMQ_PASSWORD" $userEnv) }}
 - name: SPRING_RABBITMQ_PASSWORD
   valueFrom:
     secretKeyRef:
       name: {{ include "ontrack.rabbitmq.fullname" . | quote }}
       key: password
+{{- end }}
 {{- else }}
 {{- $external := .Values.rabbitmq.external }}
 - name: SPRING_RABBITMQ_HOST
@@ -183,10 +185,14 @@ Environment of the Yontrack backend container, shared by the Deployment and the 
   value: {{ $external.virtualHost | quote }}
 - name: SPRING_RABBITMQ_SSL_ENABLED
   value: {{ $external.ssl | quote }}
+{{- if not (has "SPRING_RABBITMQ_USERNAME" $userEnv) }}
 - name: SPRING_RABBITMQ_USERNAME
   value: {{ .Values.rabbitmq.auth.username | quote }}
+{{- end }}
+{{- if not (has "SPRING_RABBITMQ_PASSWORD" $userEnv) }}
 - name: SPRING_RABBITMQ_PASSWORD
   value: {{ .Values.rabbitmq.auth.password | quote }}
+{{- end }}
 {{- end }}
 ########################################
 # Authentication

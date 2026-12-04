@@ -336,8 +336,8 @@ A Helm chart for Kubernetes
 | ontrack.config.secret_key_store.secret_name | string | `"ontrack-key-store"` | Name of the secret |
 | ontrack.contractMigrations.activeDeadlineSeconds | int | `600` | Maximum duration of the contract migrations Job, in seconds (`activeDeadlineSeconds`). It is failed past it. |
 | ontrack.database.poolSize | int | `30` | Maximum size of the main connection pool of each backend (`SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE`), also used by the contract migrations Job. With the bundled database, it is counted in the connection budget checked against `postgresql.maxConnections` (see "Database connections" in the chart README). |
-| ontrack.env | list | `[]` | Arbitrary environment variables, using https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.35/#envvar-v1-core |
-| ontrack.envMap | object | `{}` | Arbitrary environment variables (as a map) |
+| ontrack.env | list | `[]` | Arbitrary environment variables, using https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.35/#envvar-v1-core. The chart does not write `SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE`, `SPRING_RABBITMQ_USERNAME` and `SPRING_RABBITMQ_PASSWORD` when they are set here or in `ontrack.envMap`, for example to read the RabbitMQ credentials from a secret with `valueFrom`. |
+| ontrack.envMap | object | `{}` | Arbitrary environment variables (as a map). Like in `ontrack.env`, they replace the pool size and the RabbitMQ credentials written by the chart. |
 | ontrack.extraConfig.configmaps | list | `[]` | Arbitrary config map sources |
 | ontrack.extraConfig.secrets | list | `[]` | Arbitrary secrets map sources |
 | ontrack.management.metrics.tags.application | string | `"ontrack"` | Application tag to add to all exposed metrics |
@@ -416,7 +416,7 @@ A Helm chart for Kubernetes
 | postgresql.resources | object | `{"limits":{"cpu":"150m","memory":"192Mi"},"requests":{"cpu":"100m","memory":"128Mi"}}` | Resources of the bundled database |
 | postgresql.tolerations | list | `[]` | Tolerations of the bundled database |
 | rabbitmq.affinity | object | `{}` | Affinity of the bundled RabbitMQ |
-| rabbitmq.auth | object | `{"password":"ontrack","username":"ontrack"}` | Credentials of Yontrack. With the bundled RabbitMQ, stored in the `<release>-rabbitmq` secret, and only used to create the user at the first start: changing them later has no effect on RabbitMQ. |
+| rabbitmq.auth | object | `{"password":"ontrack","username":"ontrack"}` | Credentials of Yontrack. With the bundled RabbitMQ, stored in the `<release>-rabbitmq` secret, and only used to create the user at the first start: changing them later has no effect on RabbitMQ. Ignored by the backend when `SPRING_RABBITMQ_USERNAME` or `SPRING_RABBITMQ_PASSWORD` is set in `ontrack.env` or `ontrack.envMap` (for example from the secret of an external RabbitMQ). |
 | rabbitmq.auth.password | string | `"ontrack"` | Password |
 | rabbitmq.auth.username | string | `"ontrack"` | Username |
 | rabbitmq.external.host | string | `""` | Host of the external RabbitMQ (required when `rabbitmq.local` is `false`) |

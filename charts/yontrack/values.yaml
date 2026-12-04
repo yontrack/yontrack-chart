@@ -363,9 +363,13 @@ ontrack:
         # -- Application tag to add to all exposed metrics
         application: "ontrack"
 
-  # -- Arbitrary environment variables, using https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.35/#envvar-v1-core
+  # -- Arbitrary environment variables, using https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.35/#envvar-v1-core.
+  # The chart does not write `SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE`, `SPRING_RABBITMQ_USERNAME` and
+  # `SPRING_RABBITMQ_PASSWORD` when they are set here or in `ontrack.envMap`, for example to read the RabbitMQ
+  # credentials from a secret with `valueFrom`.
   env: [ ]
-  # -- Arbitrary environment variables (as a map)
+  # -- Arbitrary environment variables (as a map). Like in `ontrack.env`, they replace the pool size and the RabbitMQ
+  # credentials written by the chart.
   envMap: {}
 
   # Arbitrary secrets & config map sources
@@ -947,6 +951,8 @@ rabbitmq:
   local: true
   # -- Credentials of Yontrack. With the bundled RabbitMQ, stored in the `<release>-rabbitmq` secret, and only used
   # to create the user at the first start: changing them later has no effect on RabbitMQ.
+  # Ignored by the backend when `SPRING_RABBITMQ_USERNAME` or `SPRING_RABBITMQ_PASSWORD` is set in `ontrack.env` or
+  # `ontrack.envMap` (for example from the secret of an external RabbitMQ).
   auth:
     # -- Username
     username: ontrack
