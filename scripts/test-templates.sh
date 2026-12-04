@@ -1013,6 +1013,36 @@ fi
 test_case "External RabbitMQ requires a host (#183)"
 render_fails_with "rabbitmq.external.host is required when rabbitmq.local is false" --set rabbitmq.local=false
 
+# RabbitMQ credentials of a container, one definition per word: a duplicated variable shows up twice
+rabbitmq_credentials() {
+    echo "$(env_of "$1" SPRING_RABBITMQ_USERNAME | tr '\n' ' ')$(env_of "$1" SPRING_RABBITMQ_PASSWORD | tr '\n' ' ')"
+}
+RABBITMQ_CREDENTIALS_ENV='[{"name":"SPRING_RABBITMQ_USERNAME","valueFrom":{"secretKeyRef":{"name":"my-broker-default-user","key":"username"}}},{"name":"SPRING_RABBITMQ_PASSWORD","valueFrom":{"secretKeyRef":{"name":"my-broker-default-user","key":"password"}}}]'
+
+test_case "External RabbitMQ: the credentials set in ontrack.env are not duplicated, in the backend and the Job (#215)"
+if render_ok "${ZDU[@]}" --set rabbitmq.local=false --set rabbitmq.external.host=mq.example.com \
+    --set-json "ontrack.env=$RABBITMQ_CREDENTIALS_ENV"; then
+    for container in "$ONTRACK_CONTAINER" "$CONTRACT_CONTAINER"; do
+        assert_equals "credentials" "$(rabbitmq_credentials "$container")" \
+            "SPRING_RABBITMQ_USERNAME=my-broker-default-user:username SPRING_RABBITMQ_PASSWORD=my-broker-default-user:password "
+    done
+fi
+
+test_case "External RabbitMQ: the credentials set in ontrack.envMap are not duplicated, in the backend and the Job (#215)"
+if render_ok "${ZDU[@]}" --set rabbitmq.local=false --set rabbitmq.external.host=mq.example.com \
+    --set ontrack.envMap.SPRING_RABBITMQ_USERNAME=yt --set ontrack.envMap.SPRING_RABBITMQ_PASSWORD=s3cret; then
+    for container in "$ONTRACK_CONTAINER" "$CONTRACT_CONTAINER"; do
+        assert_equals "credentials" "$(rabbitmq_credentials "$container")" \
+            "SPRING_RABBITMQ_USERNAME=yt SPRING_RABBITMQ_PASSWORD=s3cret "
+    done
+fi
+
+test_case "Bundled RabbitMQ: the credentials set in ontrack.env are not duplicated (#215)"
+if render_ok --set-json "ontrack.env=$RABBITMQ_CREDENTIALS_ENV"; then
+    assert_equals "credentials" "$(rabbitmq_credentials "$ONTRACK_CONTAINER")" \
+        "SPRING_RABBITMQ_USERNAME=my-broker-default-user:username SPRING_RABBITMQ_PASSWORD=my-broker-default-user:password "
+fi
+
 test_case "Values of the Bitnami sub-charts fail the render (#183)"
 # <value set> <key named by the error>
 while read -r stale key; do
