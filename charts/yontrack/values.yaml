@@ -60,7 +60,8 @@ service:
   type: ClusterIP
   # -- Exposed port for the Yontrack service
   port: 8080
-  # -- Annotations for the Yontrack service
+  # -- Annotations for all the Services of Yontrack, the UI, Keycloak, its database and the testing LDAP.
+  # See `ontrack.service.annotations`, `ontrack.ui.service.annotations` and `auth.keycloak.service.annotations` for a single Service.
   annotations: { }
 
 # The management port (8800) serves unauthenticated endpoints (health, metrics): the chart never routes it
@@ -201,6 +202,8 @@ ontrack:
     service:
       # -- Exposed port for the Yontrack IO
       port: 3000
+      # -- Annotations for the UI Service only, merged over `service.annotations` (these ones win on a same key)
+      annotations: { }
     # -- Next UI resources
     resources:
       limits:
@@ -263,6 +266,12 @@ ontrack:
       failureThreshold: 3
   # -- Annotations for the Yontrack pod
   podAnnotations: { }
+  # Service of the Yontrack backend
+  service:
+    # -- Annotations for the Yontrack backend Service only, merged over `service.annotations` (these ones win on a same key).
+    # For example, for the health checks of an AWS ALB, whose `/` answers `401` on the backend:
+    # `alb.ingress.kubernetes.io/healthcheck-path: /manage/health/readiness` and `alb.ingress.kubernetes.io/healthcheck-port: "8800"`.
+    annotations: { }
   # Persistence configuration
   persistence:
     # -- Enabling the persistent storage (ignored when `ontrack.zeroDowntimeUpgrades` is `true`)
@@ -564,6 +573,8 @@ auth:
       path: keycloak
       # -- Enabling Keycloak in the Ingress
       ingressEnabled: true
+      # -- Annotations for the Keycloak Service only, merged over `service.annotations` (these ones win on a same key)
+      annotations: { }
     # -- Resources to allocate to the local Keycloak instance
     resources: {}
     # -- Name of the realm to create in Keycloak to serve the Yontrack users
