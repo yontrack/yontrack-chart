@@ -5,7 +5,7 @@ metadata:
   name: {{ include "ontrack.fullname" . }}
   labels:
     {{- include "ontrack.labels" . | nindent 4 }}
-  {{- $annotations := deepCopy (.Values.service.annotations | default (dict)) }}
+  {{- $annotations := merge (deepCopy (.Values.ontrack.service.annotations | default (dict))) (deepCopy (.Values.service.annotations | default (dict))) }}
   {{- if .Values.ontrack.zeroDowntimeUpgrades }}
   {{- $_ := set $annotations "argocd.argoproj.io/sync-wave" "0" }}
   {{- end }}

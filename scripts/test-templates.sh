@@ -1452,6 +1452,62 @@ test_case "The ExternalSecret of the license key needs the name of the Secret"
 render_fails_with "ontrack.config.license.existingSecret is required when ontrack.config.license.external.enabled is true" \
     --set ontrack.config.license.external.enabled=true
 
+echo "Service annotations"
+
+# Service annotations per component (#212)
+SVC_ONTRACK='select(.kind == "Service" and .metadata.name == "ontrack-yontrack-chart")'
+SVC_UI='select(.kind == "Service" and .metadata.name == "ontrack-yontrack-chart-ui")'
+SVC_KEYCLOAK='select(.kind == "Service" and .metadata.name == "ontrack-yontrack-chart-keycloak")'
+SVC_KEYCLOAK_PG='select(.kind == "Service" and .metadata.name == "ontrack-yontrack-chart-keycloak-postgres")'
+SVC_MGT='select(.kind == "Service" and .metadata.name == "ontrack-yontrack-chart-management")'
+
+test_case "No annotations on the Services by default"
+if render_ok; then
+    for svc in "$SVC_ONTRACK" "$SVC_UI" "$SVC_KEYCLOAK" "$SVC_KEYCLOAK_PG"; do
+        assert_equals "annotations of $svc" "$(manifests_json "$svc | .metadata.annotations")" "null"
+    done
+fi
+
+test_case "The root Service annotations apply to all the Services"
+if render_ok --set service.annotations.team=yontrack; then
+    for svc in "$SVC_ONTRACK" "$SVC_UI" "$SVC_KEYCLOAK" "$SVC_KEYCLOAK_PG"; do
+        assert_equals "annotations of $svc" "$(manifests_json "$svc | .metadata.annotations")" '{"team":"yontrack"}'
+    done
+fi
+
+test_case "The Service annotations of a component apply to its own Service only"
+if render_ok --set ontrack.service.annotations.backend=b \
+    --set ontrack.ui.service.annotations.ui=u \
+    --set auth.keycloak.service.annotations.keycloak=k; then
+    assert_equals "backend" "$(manifests_json "$SVC_ONTRACK | .metadata.annotations")" '{"backend":"b"}'
+    assert_equals "UI" "$(manifests_json "$SVC_UI | .metadata.annotations")" '{"ui":"u"}'
+    assert_equals "Keycloak" "$(manifests_json "$SVC_KEYCLOAK | .metadata.annotations")" '{"keycloak":"k"}'
+    assert_equals "Keycloak database" "$(manifests_json "$SVC_KEYCLOAK_PG | .metadata.annotations")" "null"
+fi
+
+test_case "The Service annotations of a component are merged over the root ones and win on a same key"
+if render_ok --set service.annotations.team=yontrack --set service.annotations.check=/ \
+    --set ontrack.service.annotations.check=/manage/health/readiness \
+    --set ontrack.ui.service.annotations.ui=u \
+    --set auth.keycloak.service.annotations.check=/keycloak/health/ready; then
+    assert_json "$(manifests_json "$SVC_ONTRACK | .metadata.annotations")" '.' '{"check":"/manage/health/readiness","team":"yontrack"}'
+    assert_json "$(manifests_json "$SVC_UI | .metadata.annotations")" '.' '{"check":"/","team":"yontrack","ui":"u"}'
+    assert_json "$(manifests_json "$SVC_KEYCLOAK | .metadata.annotations")" '.' '{"check":"/keycloak/health/ready","team":"yontrack"}'
+    assert_json "$(manifests_json "$SVC_KEYCLOAK_PG | .metadata.annotations")" '.' '{"check":"/","team":"yontrack"}'
+fi
+
+test_case "The ArgoCD sync-wave of the backend Service is forced with zero-downtime upgrades"
+if render_ok "${ZDU[@]}" --set 'ontrack.service.annotations.argocd\.argoproj\.io/sync-wave=5' \
+    --set ontrack.service.annotations.backend=b; then
+    assert_json "$(manifests_json "$SVC_ONTRACK | .metadata.annotations")" '.' '{"argocd.argoproj.io/sync-wave":"0","backend":"b"}'
+fi
+
+test_case "The management Service keeps its own annotations only"
+if render_ok --set management.service.specific=true --set service.annotations.team=yontrack \
+    --set ontrack.service.annotations.backend=b --set management.service.annotations.mgt=m; then
+    assert_json "$(manifests_json "$SVC_MGT | .metadata.annotations")" '.' '{"mgt":"m"}'
+fi
+
 if [ $FAILED -eq 1 ]; then
     echo "Some template tests failed."
     exit 1
