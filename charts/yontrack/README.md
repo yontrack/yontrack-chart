@@ -1,6 +1,6 @@
 # yontrack-chart
 
-![Version: 6.1.0](https://img.shields.io/badge/Version-6.1.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 6.0.3](https://img.shields.io/badge/AppVersion-6.0.3-informational?style=flat-square)
+![Version: 6.2.0](https://img.shields.io/badge/Version-6.2.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 6.0.4](https://img.shields.io/badge/AppVersion-6.0.4-informational?style=flat-square)
 
 A Helm chart for Kubernetes
 
@@ -308,6 +308,16 @@ A Helm chart for Kubernetes
 | ontrack.casc.upload | object | `{"enabled":false}` | Uploading the Casc |
 | ontrack.casc.upload.enabled | bool | `false` | Casc upload activation |
 | ontrack.config.key_store | string | `"jdbc"` | Using the database to store the key by default |
+| ontrack.config.license.existingSecret | string | `""` | Name of an existing Secret holding the license key. When set, it is used instead of `key`. |
+| ontrack.config.license.existingSecretKey | string | `"key"` | Key of the license key in the existing Secret |
+| ontrack.config.license.external | object | `{"enabled":false,"refreshInterval":"6h","store":{"key":"key","kind":"ClusterSecretStore","name":"vault-backend","path":"ontrack/license"}}` | Using an external secret to create the `existingSecret` Secret |
+| ontrack.config.license.external.enabled | bool | `false` | Activate the creation of the External secret (`existingSecret` is then required, as its target) |
+| ontrack.config.license.external.refreshInterval | string | `"6h"` | Refresh interval |
+| ontrack.config.license.external.store | object | `{"key":"key","kind":"ClusterSecretStore","name":"vault-backend","path":"ontrack/license"}` | Location of the secret to bind to |
+| ontrack.config.license.external.store.key | string | `"key"` | Name of the property holding the license key in the store |
+| ontrack.config.license.external.store.kind | string | `"ClusterSecretStore"` | Scope of the secret store |
+| ontrack.config.license.external.store.name | string | `"vault-backend"` | Name of the secret store |
+| ontrack.config.license.external.store.path | string | `"ontrack/license"` | Path to the secret in the store |
 | ontrack.config.license.key | string | `"eyJkYXRhIjoiZXlKdVlXMWxJam9pVXlJc0ltRnpjMmxuYm1WbElqb2lVSFZpYkdsaklpd2lkbUZzYVdSVmJuUnBiQ0k2SWpJd01qVXRNVEl0TXpFaUxDSnRZWGhRY205cVpXTjBjeUk2TVRBc0ltWmxZWFIxY21WeklqcGJleUpwWkNJNkltVjRkR1Z1YzJsdmJpNWxiblpwY205dWJXVnVkSE1pTENKbGJtRmliR1ZrSWpwbVlXeHpaU3dpWkdGMFlTSTZXM3NpYm1GdFpTSTZJbTFoZUVWdWRtbHliMjV0Wlc1MGN5SXNJblpoYkhWbElqb2lNQ0o5WFgxZExDSnRaWE56WVdkbElqb2lXVzkxSUdGeVpTQjFjMmx1WnlCaGJpQmxkbUZzZFdGMGFXOXVJR3hwWTJWdWMyVXVJbjA9Iiwic2lnbmF0dXJlIjoiTUVVQ0lFMWNjQWQxT25ZQXl2M3B4c3ZaQWc0eDE1Q3dmY3FjMFNNRm12ZUU5TVRDQWlFQTJJZHVsZEtxek5DU2Q2VHJNNGxsczhzVGlHWXQ3Nmw5bFRZQ3pFdDBKMjQ9In0="` | Provided license key An evaluation key is provided by default (valid until 2025-12-31, up to 10 projects, no extra features) |
 | ontrack.config.secret_key_store.directory | string | `"/var/ontrack/key_store"` | Directory to use inside the container |
 | ontrack.config.secret_key_store.external | object | `{"auditTrail":{"decodingStrategy":"None","key":"","path":""},"enabled":false,"refreshInterval":"6h","store":{"key":"key","kind":"ClusterSecretStore","name":"vault-backend","path":"ontrack/encryption"}}` | Using an external secret |
