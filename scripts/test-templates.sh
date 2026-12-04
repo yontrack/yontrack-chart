@@ -1419,6 +1419,39 @@ if grep -qF "allowed.images is empty" "$TMP/notes.txt"; then
     fail "warning about the empty allowed images while some are allowed"
 fi
 
+echo "License key"
+
+LICENSE_ES='select(.kind == "ExternalSecret" and .metadata.name == "ontrack-ontrack-license-external-secret")'
+
+test_case "The license key is a plain value by default"
+if render_ok --set ontrack.config.license.key=my-key; then
+    assert_equals "License env" "$(ontrack_env '^ONTRACK_CONFIG_LICENSE_KEY$')" "ONTRACK_CONFIG_LICENSE_KEY=my-key"
+    assert_equals "License ExternalSecret" "$(manifests "$LICENSE_ES | .kind")" ""
+fi
+
+test_case "The license key is read from an existing Secret"
+if render_ok --set ontrack.config.license.existingSecret=yontrack-license; then
+    assert_equals "License env" "$(ontrack_env '^ONTRACK_CONFIG_LICENSE_KEY$')" "ONTRACK_CONFIG_LICENSE_KEY=yontrack-license:key"
+    assert_equals "License ExternalSecret" "$(manifests "$LICENSE_ES | .kind")" ""
+fi
+
+test_case "The key of the license key in the existing Secret can be changed"
+if render_ok --set ontrack.config.license.existingSecret=yontrack-license --set ontrack.config.license.existingSecretKey=license; then
+    assert_equals "License env" "$(ontrack_env '^ONTRACK_CONFIG_LICENSE_KEY$')" "ONTRACK_CONFIG_LICENSE_KEY=yontrack-license:license"
+fi
+
+test_case "The license Secret can be created by an ExternalSecret"
+if render_ok --set ontrack.config.license.existingSecret=yontrack-license --set ontrack.config.license.existingSecretKey=license \
+    --set ontrack.config.license.external.enabled=true --set ontrack.config.license.external.store.key=licenseKey; then
+    assert_equals "License env" "$(ontrack_env '^ONTRACK_CONFIG_LICENSE_KEY$')" "ONTRACK_CONFIG_LICENSE_KEY=yontrack-license:license"
+    assert_json "$(manifests_json "$LICENSE_ES | .spec")" '.' \
+        '{"refreshInterval":"6h","secretStoreRef":{"name":"vault-backend","kind":"ClusterSecretStore"},"target":{"name":"yontrack-license"},"data":[{"secretKey":"license","remoteRef":{"key":"ontrack/license","property":"licenseKey","conversionStrategy":"Default","decodingStrategy":"None","metadataPolicy":"None"}}]}'
+fi
+
+test_case "The ExternalSecret of the license key needs the name of the Secret"
+render_fails_with "ontrack.config.license.existingSecret is required when ontrack.config.license.external.enabled is true" \
+    --set ontrack.config.license.external.enabled=true
+
 if [ $FAILED -eq 1 ]; then
     echo "Some template tests failed."
     exit 1

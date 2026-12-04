@@ -8,6 +8,8 @@ This Helm chart is compatible with Helm 3 and allows the installation of Yontrac
 * [Usage](#usage)
 * [References](#references)
 * [License key](#license-key)
+  * [Reading the license key from a Secret](#reading-the-license-key-from-a-secret)
+  * [Using an external secret for the license key](#using-an-external-secret-for-the-license-key)
 * [Ingress configuration](#ingress-configuration)
   * [Evidence upload size](#evidence-upload-size)
 * [Authentication](#authentication)
@@ -125,6 +127,53 @@ ontrack:
   config:
     license:
       key: "your license key"
+```
+
+## Reading the license key from a Secret
+
+To keep the license key out of your values (and out of git), store it in a Secret:
+
+```bash
+kubectl create secret generic yontrack-license \
+  --namespace <namespace> \
+  --from-literal=key="your license key"
+```
+
+and point to it:
+
+```yaml
+ontrack:
+  config:
+    license:
+      existingSecret: yontrack-license
+      # Key of the license key in the Secret (default: key)
+      existingSecretKey: key
+```
+
+When `existingSecret` is set, `license.key` is ignored.
+
+## Using an external secret for the license key
+
+If you use the [External Secrets Operator](https://external-secrets.io/), the chart can also declare
+the `ExternalSecret` which creates this Secret from your secret store (Vault, AWS Secrets Manager, etc.):
+
+```yaml
+ontrack:
+  config:
+    license:
+      # Name of the Secret created by the ExternalSecret (required)
+      existingSecret: yontrack-license
+      external:
+        enabled: true
+        refreshInterval: 6h
+        store:
+          # Name & kind of the secret store
+          name: vault-backend
+          kind: ClusterSecretStore
+          # Path to the secret in the store
+          path: ontrack/license
+          # Property holding the license key at this path
+          key: key
 ```
 
 # Ingress configuration

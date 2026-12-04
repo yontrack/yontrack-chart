@@ -290,8 +290,16 @@ Environment of the Yontrack backend container, shared by the Deployment and the 
 ########################################
 # License management
 ########################################
+{{- $license := .Values.ontrack.config.license }}
 - name: ONTRACK_CONFIG_LICENSE_KEY
-  value: {{ .Values.ontrack.config.license.key | quote }}
+{{- if $license.existingSecret }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $license.existingSecret | quote }}
+      key: {{ $license.existingSecretKey | quote }}
+{{- else }}
+  value: {{ $license.key | quote }}
+{{- end }}
 ########################################
 # Kubernetes post-processing of auto-versioning
 ########################################
