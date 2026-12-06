@@ -118,9 +118,11 @@ the list of all values.
 
 # License key
 
-By default, Yontrack comes with a limited license key, suitable only for evaluation purposes.
+A license key is required: the chart does not render without one. A free personal key (up to 10 projects, no
+licensed features, valid at most 2 months, renewable on request) can be requested with an email address at
+https://yontrack.com/free. To use licensed features, buy a key.
 
-When you buy a license key, you have to set it in your configuration:
+Set the key in your configuration:
 
 ```yaml
 ontrack:
@@ -150,7 +152,8 @@ ontrack:
       existingSecretKey: key
 ```
 
-When `existingSecret` is set, `license.key` is ignored.
+When `existingSecret` is set, `license.key` is ignored. The chart cannot check the content of this Secret: if the
+key is missing or empty in it, the backend fails at startup.
 
 ## Using an external secret for the license key
 
@@ -1362,6 +1365,7 @@ replacements:
 
 | Version        | Postgres | Elasticsearch | Rabbit MQ | Kubernetes | Minimal Yontrack version |
 |----------------|----------|---------------|-----------|------------|-------------------------|
+| [6.4.x](#64)   | 17       | optional (metrics only) | 4 | 1.24  | 6.0 (6.0.3 for the Kubernetes post-processing) |
 | [6.1.x](#61)   | 17       | optional (metrics only) | 4 | 1.24  | 6.0 (6.0.3 for the Kubernetes post-processing) |
 | [6.0.x](#60)   | 17       | optional (metrics only) | 4 | 1.24  | 6.0                     |
 | [5.0.x](#10)   | 17       | 9             | 4         | 1.24       | 5.0.0                   |
@@ -1371,6 +1375,13 @@ replacements:
 | [0.10.x](#010) | 15       | 7             | 3         | 1.24       | 4.8.1                   |
 | 0.9.x          | 15       | 7             | 3         | 1.24       | 4.7.20                  |
 | 0.8.x          | 11       | 7             | 3         | 1.24       | 4.7.13                  |
+
+## 6.4
+
+* **Breaking**: the chart no longer ships a default evaluation license key (it expired on 2025-12-31), and it does not
+  render without a [license key](#license-key) (`ontrack.config.license.key` or `ontrack.config.license.existingSecret`).
+  A release which relied on the default key fails on `helm upgrade` until a key is set. A free personal key can be
+  requested at https://yontrack.com/free.
 
 ## 6.1
 
@@ -1492,7 +1503,7 @@ more expand and one more contract migration (`scripts/upgrade-test/`):
 
 * `rolling`: with `ontrack.zeroDowntimeUpgrades: true`, GraphQL queries and mutations on the backend and `GET /` on
   the UI run during the upgrade. They read and create predefined validation stamps: creating a project needs a valid
-  license, and the default evaluation key has expired. The test fails on any failed request, if the contract migrations Job does not
+  license, and the key of the test has expired. The test fails on any failed request, if the contract migrations Job does not
   succeed, or if `schema_version_contract` does not list the contract migration;
 * `default`: the pod comes back, and both migrations ran at startup;
 * `ha`: as `rolling`, with `ontrack.replicas: 2` and two UIs, on a kind cluster with two workers
