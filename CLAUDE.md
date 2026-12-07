@@ -12,7 +12,7 @@ The chart has no sub-chart: it deploys its own PostgreSQL 17 and RabbitMQ 4, on 
 
 ```bash
 # Lint the chart
-helm lint charts/yontrack
+helm lint charts/yontrack --set ontrack.config.license.key=lint-key
 
 # Render templates locally (for inspection)
 helm template ontrack charts/yontrack -f values.yaml > template.yaml

@@ -297,6 +297,9 @@ Environment of the Yontrack backend container, shared by the Deployment and the 
 # License management
 ########################################
 {{- $license := .Values.ontrack.config.license }}
+{{- if and (not $license.key) (not $license.existingSecret) }}
+{{- fail "A license key is required: set ontrack.config.license.key or ontrack.config.license.existingSecret. A free personal key can be requested at https://yontrack.com/free." }}
+{{- end }}
 - name: ONTRACK_CONFIG_LICENSE_KEY
 {{- if $license.existingSecret }}
   valueFrom:

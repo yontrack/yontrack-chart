@@ -5,7 +5,7 @@ echo "Checking Docker images referenced in the Helm chart..."
 
 # Extract images from Helm template
 # Optional components are enabled, so that their images are checked too
-IMAGES=$(helm template charts/yontrack --set auditTrail.minio.enabled=true | grep "image:" | sed 's/.*image: //;s/"//g;s/^ //g' | sort | uniq)
+IMAGES=$(helm template charts/yontrack --set ontrack.config.license.key=check-key --set auditTrail.minio.enabled=true | grep "image:" | sed 's/.*image: //;s/"//g;s/^ //g' | sort | uniq)
 
 FAILED=0
 

@@ -22,8 +22,9 @@ fail() {
 }
 
 # Renders the chart with the given values file(s)/flags into $TMP/out.yaml. Stderr goes to $TMP/err.txt.
+# A license key is set by default (the chart requires one); the given flags can override it.
 render() {
-    helm template ontrack "$CHART" "$@" > "$TMP/out.yaml" 2> "$TMP/err.txt"
+    helm template ontrack "$CHART" --set ontrack.config.license.key=test-key "$@" > "$TMP/out.yaml" 2> "$TMP/err.txt"
 }
 
 # Renders the chart and fails the current test if the rendering does not succeed
@@ -1210,7 +1211,7 @@ ui_env() {
 
 # Renders the NOTES with a client-side install dry-run into $TMP/notes.txt
 render_notes() {
-    if ! helm install ontrack "$CHART" --dry-run=client "$@" > "$TMP/install.txt" 2> "$TMP/err.txt"; then
+    if ! helm install ontrack "$CHART" --dry-run=client --set ontrack.config.license.key=test-key "$@" > "$TMP/install.txt" 2> "$TMP/err.txt"; then
         fail "rendering of the notes failed: $(grep -i error "$TMP/err.txt")"
     fi
     sed -n '/^NOTES:/,$p' "$TMP/install.txt" > "$TMP/notes.txt"
@@ -1452,6 +1453,10 @@ fi
 echo "License key"
 
 LICENSE_ES='select(.kind == "ExternalSecret" and .metadata.name == "ontrack-ontrack-license-external-secret")'
+
+test_case "A license key is required"
+render_fails_with "A license key is required: set ontrack.config.license.key or ontrack.config.license.existingSecret. A free personal key can be requested at https://yontrack.com/free." \
+    --set ontrack.config.license.key=
 
 test_case "The license key is a plain value by default"
 if render_ok --set ontrack.config.license.key=my-key; then

@@ -42,7 +42,7 @@ jobs:
 
       - name: Linting
         run: |
-          helm lint charts/yontrack
+          helm lint charts/yontrack --set ontrack.config.license.key=lint-key
 
       - name: Template tests
         run: |
