@@ -794,6 +794,10 @@ by default). The workload identity needs a federated credential for the service 
 chart, and the role to call the deployments of the resource. Managed identities are not supported
 by Yontrack.
 
+The backend pod does not mount the token of its service account (`automountServiceAccountToken: false`,
+unless the Kubernetes post-processing of auto-versioning is enabled): the workload identity webhook
+projects its own token, so it works either way. The same goes for IRSA and EKS Pod Identity below.
+
 ## Amazon Bedrock
 
 ```yaml

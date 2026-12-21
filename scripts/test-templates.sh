@@ -1656,6 +1656,25 @@ if render_ok "${OPENAI[@]}" --set ontrack.ai.openaiCompatible.baseUrl=http://oll
     assert_equals "AI env" "$(ai_provider_env)" "ONTRACK_CONFIG_EXTENSION_AI_OPENAI_COMPATIBLE_BASE_URL=http://ollama:11434/v1 "
 fi
 
+test_case "Claude on Foundry with Entra ID does not render the API key"
+if render_ok "${ENTRA[@]}" --set ontrack.ai.anthropic.foundry.entraId.workloadIdentity.enabled=true \
+    --set ontrack.ai.anthropic.apiKey.existingSecret=yontrack-ai; then
+    assert_equals "API key" "$(ontrack_env '_ANTHROPIC_API_KEY$')" ""
+fi
+
+test_case "The AI variables set in ontrack.env or ontrack.envMap are not written by the chart"
+if render_ok "${AI[@]}" --set ontrack.ai.timeout=9 \
+    --set ontrack.env[0].name=ONTRACK_CONFIG_EXTENSION_AI_TIMEOUT --set ontrack.env[0].value=30 \
+    --set ontrack.envMap.ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_API_KEY=from-env-map; then
+    assert_equals "Timeout" "$(ontrack_env '_AI_TIMEOUT$')" "ONTRACK_CONFIG_EXTENSION_AI_TIMEOUT=30"
+    assert_equals "API key" "$(ontrack_env '_ANTHROPIC_API_KEY$')" "ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_API_KEY=from-env-map"
+fi
+
+test_case "The models of the AI assistant are trimmed, like Yontrack does"
+if render_ok "${AI[@]}" --set 'ontrack.ai.models={ a, b }' --set ontrack.ai.defaultModel=b; then
+    assert_equals "Models" "$(ontrack_env '_AI_MODELS$')" "ONTRACK_CONFIG_EXTENSION_AI_MODELS=a,b"
+fi
+
 test_case "An enabled AI assistant needs a provider"
 render_fails_with "ontrack.ai.provider must be anthropic, bedrock or openai-compatible when ontrack.ai.enabled is true" \
     "${AI[@]}" --set ontrack.ai.provider=

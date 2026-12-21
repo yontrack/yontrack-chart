@@ -1,21 +1,21 @@
 {{/*
 Environment of the AI assistant (`ontrack.config.extension.ai.*`), for the backend Deployment only: nothing at all
 when the assistant is disabled. The contract migrations Job does not need it, the assistant being disabled there.
+
+Each variable is a (suffix, value) pair, or a (suffix, secret reference) pair for a credential. Values left to null
+(or empty) are not rendered, so that the defaults of Yontrack apply, and neither are the variables set in ontrack.env
+or ontrack.envMap.
 */}}
 {{- define "ontrack.ai.env" -}}
 {{- $ai := .Values.ontrack.ai }}
 {{- if $ai.enabled }}
 {{- include "ontrack.ai.validate" . }}
-- name: ONTRACK_CONFIG_EXTENSION_AI_ENABLED
-  value: "true"
-- name: ONTRACK_CONFIG_EXTENSION_AI_PROVIDER
-  value: {{ $ai.provider | quote }}
-- name: ONTRACK_CONFIG_EXTENSION_AI_MODELS
-  value: {{ join "," $ai.models | quote }}
-{{- /* Values left to null (or empty) are not rendered, so that the defaults of Yontrack apply */}}
 {{- $caps := $ai.caps }}
-{{- $scalars := list
-    (list "DEFAULT_MODEL" $ai.defaultModel)
+{{- $vars := list
+    (list "ENABLED" "true")
+    (list "PROVIDER" $ai.provider)
+    (list "MODELS" (include "ontrack.ai.models" . | fromJsonArray | join ","))
+    (list "DEFAULT_MODEL" (trim $ai.defaultModel))
     (list "TIMEOUT" $ai.timeout)
     (list "MAX_RETRIES" $ai.maxRetries)
     (list "SESSION_RETENTION" $ai.sessionRetention)
@@ -29,46 +29,76 @@ when the assistant is disabled. The contract migrations Job does not need it, th
     (list "MAX_REPLY_LENGTH" $caps.maxReplyLength) }}
 {{- if eq $ai.provider "anthropic" }}
 {{- $anthropic := $ai.anthropic }}
-{{- $scalars = concat $scalars (list
+{{- $vars = concat $vars (list
     (list "ANTHROPIC_BASE_URL" $anthropic.baseUrl)
     (list "ANTHROPIC_MAX_TOKENS" $anthropic.maxTokens)) }}
 {{- if eq $anthropic.variant "FOUNDRY" }}
 {{- $foundry := $anthropic.foundry }}
-{{- $scalars = concat $scalars (list
+{{- $vars = concat $vars (list
     (list "ANTHROPIC_VARIANT" "FOUNDRY")
     (list "ANTHROPIC_FOUNDRY_RESOURCE" $foundry.resource)
     (list "ANTHROPIC_FOUNDRY_AUTHENTICATION" $foundry.authentication)) }}
-{{- if eq $foundry.authentication "ENTRA_ID" }}
-{{- $entraId := $foundry.entraId }}
-{{- $scalars = concat $scalars (list
+{{- end }}
+{{- if eq (include "ontrack.ai.entraId" .) "true" }}
+{{- $entraId := $anthropic.foundry.entraId }}
+{{- $vars = concat $vars (list
     (list "ANTHROPIC_FOUNDRY_ENTRA_ID_TENANT_ID" $entraId.tenantId)
     (list "ANTHROPIC_FOUNDRY_ENTRA_ID_CLIENT_ID" $entraId.clientId)
     (list "ANTHROPIC_FOUNDRY_ENTRA_ID_AUTHORITY_HOST" $entraId.authorityHost)) }}
-{{- if $entraId.workloadIdentity.enabled }}
-{{- $scalars = append $scalars (list "ANTHROPIC_FOUNDRY_ENTRA_ID_FEDERATED_TOKEN_FILE" $entraId.workloadIdentity.federatedTokenFile) }}
+{{- if eq (include "ontrack.ai.workloadIdentity" .) "true" }}
+{{- $vars = append $vars (list "ANTHROPIC_FOUNDRY_ENTRA_ID_FEDERATED_TOKEN_FILE" $entraId.workloadIdentity.federatedTokenFile) }}
+{{- else }}
+{{- $vars = append $vars (list "ANTHROPIC_FOUNDRY_ENTRA_ID_CLIENT_SECRET" $entraId.clientSecret) }}
 {{- end }}
-{{- end }}
+{{- else }}
+{{- /* The API key is not used with Entra ID: no reference to its Secret then */}}
+{{- $vars = append $vars (list "ANTHROPIC_API_KEY" $anthropic.apiKey) }}
 {{- end }}
 {{- else if eq $ai.provider "bedrock" }}
-{{- $scalars = concat $scalars (list
+{{- $vars = concat $vars (list
     (list "BEDROCK_REGION" $ai.bedrock.region)
     (list "BEDROCK_ENDPOINT" $ai.bedrock.endpoint)
     (list "BEDROCK_MAX_TOKENS" $ai.bedrock.maxTokens)) }}
 {{- else if eq $ai.provider "openai-compatible" }}
-{{- $scalars = append $scalars (list "OPENAI_COMPATIBLE_BASE_URL" $ai.openaiCompatible.baseUrl) }}
+{{- $vars = concat $vars (list
+    (list "OPENAI_COMPATIBLE_BASE_URL" $ai.openaiCompatible.baseUrl)
+    (list "OPENAI_COMPATIBLE_API_KEY" $ai.openaiCompatible.apiKey)) }}
 {{- end }}
-{{- include "ontrack.ai.scalarsEnv" $scalars }}
-{{- if eq $ai.provider "openai-compatible" }}
-{{- include "ontrack.ai.secretEnv" (dict "name" "OPENAI_COMPATIBLE_API_KEY" "ref" $ai.openaiCompatible.apiKey) }}
+{{- $userEnv := include "ontrack.backend.userEnv" . | fromJsonArray }}
+{{- range $vars }}
+{{- $name := printf "ONTRACK_CONFIG_EXTENSION_AI_%s" (index . 0) }}
+{{- $value := index . 1 }}
+{{- if not (has $name $userEnv) }}
+{{- if kindIs "map" $value }}
+{{- if $value.existingSecret }}
+- name: {{ $name }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $value.existingSecret | quote }}
+      key: {{ $value.existingSecretKey | quote }}
 {{- end }}
-{{- if eq $ai.provider "anthropic" }}
-{{- include "ontrack.ai.secretEnv" (dict "name" "ANTHROPIC_API_KEY" "ref" $ai.anthropic.apiKey) }}
-{{- $entraId := $ai.anthropic.foundry.entraId }}
-{{- if and (eq (include "ontrack.ai.entraId" .) "true") (not $entraId.workloadIdentity.enabled) }}
-{{- include "ontrack.ai.secretEnv" (dict "name" "ANTHROPIC_FOUNDRY_ENTRA_ID_CLIENT_SECRET" "ref" $entraId.clientSecret) }}
+{{- else }}
+{{- /* A number of a values file is a float64, which toString would render as 3e+06 */}}
+{{- if kindIs "float64" $value }}{{ $value = int64 $value }}{{ end }}
+{{- if not (or (kindIs "invalid" $value) (eq (toString $value) "")) }}
+- name: {{ $name }}
+  value: {{ $value | toString | quote }}
 {{- end }}
 {{- end }}
 {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Models of the AI assistant, trimmed and without the blank ones (as Yontrack reads them), as a JSON array
+*/}}
+{{- define "ontrack.ai.models" -}}
+{{- $models := list }}
+{{- range .Values.ontrack.ai.models | default list }}
+{{- with trim (toString .) }}{{ $models = append $models . }}{{ end }}
+{{- end }}
+{{- toJson $models }}
 {{- end }}
 
 {{/*
@@ -80,86 +110,63 @@ when the assistant is disabled. The contract migrations Job does not need it, th
 {{- end }}
 
 {{/*
+"true" when the token from Entra ID is got with the AKS workload identity of the pod
+*/}}
+{{- define "ontrack.ai.workloadIdentity" -}}
+{{- and (eq (include "ontrack.ai.entraId" .) "true") .Values.ontrack.ai.anthropic.foundry.entraId.workloadIdentity.enabled -}}
+{{- end }}
+
+{{/*
 Labels of the backend pod for the AI assistant: the AKS workload identity, when it is used
 */}}
 {{- define "ontrack.ai.podLabels" -}}
-{{- if and (eq (include "ontrack.ai.entraId" .) "true") .Values.ontrack.ai.anthropic.foundry.entraId.workloadIdentity.enabled }}
+{{- if eq (include "ontrack.ai.workloadIdentity" .) "true" }}
 azure.workload.identity/use: "true"
 {{- end }}
 {{- end }}
 
 {{/*
-Variables of the AI assistant from a list of (suffix, value) pairs, skipping the null and empty values
-*/}}
-{{- define "ontrack.ai.scalarsEnv" -}}
-{{- range . }}
-{{- $value := index . 1 }}
-{{- /* A number of a values file is a float64, which toString would render as 3e+06 */}}
-{{- if kindIs "float64" $value }}{{ $value = int64 $value }}{{ end }}
-{{- if not (or (kindIs "invalid" $value) (eq (toString $value) "")) }}
-- name: ONTRACK_CONFIG_EXTENSION_AI_{{ index . 0 }}
-  value: {{ $value | toString | quote }}
-{{- end }}
-{{- end }}
-{{- end }}
-
-{{/*
-A variable of the AI assistant read from an existing Secret, when the Secret is set
-*/}}
-{{- define "ontrack.ai.secretEnv" -}}
-{{- if .ref.existingSecret }}
-- name: ONTRACK_CONFIG_EXTENSION_AI_{{ .name }}
-  valueFrom:
-    secretKeyRef:
-      name: {{ .ref.existingSecret | quote }}
-      key: {{ .ref.existingSecretKey | quote }}
-{{- end }}
-{{- end }}
-
-{{/*
-Checks of an enabled AI assistant, before Yontrack checks them again at startup
+Checks of an enabled AI assistant, before Yontrack checks them again at startup. The single-field ones use `required`;
+the rules across several values `fail`.
 */}}
 {{- define "ontrack.ai.validate" -}}
 {{- $ai := .Values.ontrack.ai }}
 {{- if not (has $ai.provider (list "anthropic" "bedrock" "openai-compatible")) }}
 {{- fail "ontrack.ai.provider must be anthropic, bedrock or openai-compatible when ontrack.ai.enabled is true" }}
 {{- end }}
-{{- $models := $ai.models | default list }}
+{{- $models := include "ontrack.ai.models" . | fromJsonArray }}
 {{- if not $models }}
 {{- fail "ontrack.ai.models is required when ontrack.ai.enabled is true" }}
 {{- end }}
-{{- if $ai.defaultModel }}
-{{- if not (has $ai.defaultModel $models) }}
-{{- fail (printf "ontrack.ai.defaultModel (%s) must be one of ontrack.ai.models" $ai.defaultModel) }}
+{{- $defaultModel := trim $ai.defaultModel }}
+{{- if $defaultModel }}
+{{- if not (has $defaultModel $models) }}
+{{- fail (printf "ontrack.ai.defaultModel (%s) must be one of ontrack.ai.models" $defaultModel) }}
 {{- end }}
 {{- else if gt (len $models) 1 }}
 {{- fail "ontrack.ai.defaultModel is required when ontrack.ai.models lists several" }}
 {{- end }}
 {{- if eq $ai.provider "anthropic" }}
 {{- $anthropic := $ai.anthropic }}
-{{- $foundry := $anthropic.foundry }}
-{{- $isFoundry := eq $anthropic.variant "FOUNDRY" }}
-{{- if $isFoundry }}
-{{- if eq (empty $foundry.resource) (empty $anthropic.baseUrl) }}
+{{- if eq $anthropic.variant "FOUNDRY" }}
+{{- if eq (empty $anthropic.foundry.resource) (empty $anthropic.baseUrl) }}
 {{- fail "exactly one of ontrack.ai.anthropic.foundry.resource and ontrack.ai.anthropic.baseUrl must be set for Claude on Foundry" }}
 {{- end }}
 {{- end }}
-{{- if and $isFoundry (eq $foundry.authentication "ENTRA_ID") }}
-{{- $entraId := $foundry.entraId }}
+{{- if eq (include "ontrack.ai.entraId" .) "true" }}
+{{- $entraId := $anthropic.foundry.entraId }}
 {{- if not (and $entraId.tenantId $entraId.clientId) }}
 {{- fail "ontrack.ai.anthropic.foundry.entraId.tenantId and clientId are required for the ENTRA_ID authentication" }}
 {{- end }}
-{{- if eq (empty $entraId.clientSecret.existingSecret) (not $entraId.workloadIdentity.enabled) }}
+{{- if eq (empty $entraId.clientSecret.existingSecret) (ne (include "ontrack.ai.workloadIdentity" .) "true") }}
 {{- fail "exactly one of ontrack.ai.anthropic.foundry.entraId.clientSecret.existingSecret and ontrack.ai.anthropic.foundry.entraId.workloadIdentity.enabled must be set for the ENTRA_ID authentication" }}
 {{- end }}
-{{- else if not $anthropic.apiKey.existingSecret }}
-{{- fail "ontrack.ai.anthropic.apiKey.existingSecret is required (the Secret holding the API key; the chart never takes a key as a plain value)" }}
+{{- else }}
+{{- $_ := required "ontrack.ai.anthropic.apiKey.existingSecret is required (the Secret holding the API key; the chart never takes a key as a plain value)" $anthropic.apiKey.existingSecret }}
 {{- end }}
 {{- else if eq $ai.provider "bedrock" }}
-{{- if not $ai.bedrock.region }}
-{{- fail "ontrack.ai.bedrock.region is required" }}
-{{- end }}
-{{- else if not $ai.openaiCompatible.baseUrl }}
-{{- fail "ontrack.ai.openaiCompatible.baseUrl is required" }}
+{{- $_ := required "ontrack.ai.bedrock.region is required" $ai.bedrock.region }}
+{{- else }}
+{{- $_ := required "ontrack.ai.openaiCompatible.baseUrl is required" $ai.openaiCompatible.baseUrl }}
 {{- end }}
 {{- end }}
