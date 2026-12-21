@@ -1719,6 +1719,55 @@ render_fails_with "ontrack.ai.openaiCompatible.baseUrl is required" "${OPENAI[@]
 test_case "A disabled AI assistant is not checked"
 render_ok --set ontrack.ai.provider=bedrock
 
+AI_ES='select(.kind == "ExternalSecret" and (.metadata.name | test("-ontrack-ai-")))'
+
+test_case "No ExternalSecret for the AI assistant by default, nor when it is disabled"
+if render_ok --set ontrack.ai.anthropic.apiKey.existingSecret=yontrack-ai --set ontrack.ai.anthropic.apiKey.external.enabled=true; then
+    assert_equals "AI ExternalSecrets" "$(manifests "$AI_ES | .metadata.name")" ""
+fi
+
+test_case "The API key of the Anthropic API can be created by an ExternalSecret"
+if render_ok "${AI[@]}" --set ontrack.ai.anthropic.apiKey.external.enabled=true; then
+    assert_equals "API key env" "$(ontrack_env '_ANTHROPIC_API_KEY$')" "ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_API_KEY=yontrack-ai:api-key"
+    assert_equals "AI ExternalSecrets" "$(manifests "$AI_ES | .metadata.name")" "ontrack-ontrack-ai-anthropic-api-key-external-secret"
+    assert_json "$(manifests_json "$AI_ES | .spec")" '.' \
+        '{"refreshInterval":"6h","secretStoreRef":{"name":"vault-backend","kind":"ClusterSecretStore"},"target":{"name":"yontrack-ai"},"data":[{"secretKey":"api-key","remoteRef":{"key":"ontrack/ai","property":"api-key","conversionStrategy":"Default","decodingStrategy":"None","metadataPolicy":"None"}}]}'
+fi
+
+test_case "The store of the ExternalSecret of an AI credential can be changed"
+if render_ok "${AI[@]}" --set ontrack.ai.anthropic.apiKey.existingSecretKey=key --set ontrack.ai.anthropic.apiKey.external.enabled=true \
+    --set ontrack.ai.anthropic.apiKey.external.refreshInterval=1h --set ontrack.ai.anthropic.apiKey.external.store.name=aws \
+    --set ontrack.ai.anthropic.apiKey.external.store.kind=SecretStore --set ontrack.ai.anthropic.apiKey.external.store.path=prod/anthropic \
+    --set ontrack.ai.anthropic.apiKey.external.store.key=apiKey; then
+    assert_json "$(manifests_json "$AI_ES | .spec")" '.' \
+        '{"refreshInterval":"1h","secretStoreRef":{"name":"aws","kind":"SecretStore"},"target":{"name":"yontrack-ai"},"data":[{"secretKey":"key","remoteRef":{"key":"prod/anthropic","property":"apiKey","conversionStrategy":"Default","decodingStrategy":"None","metadataPolicy":"None"}}]}'
+fi
+
+test_case "The client secret of Entra ID can be created by an ExternalSecret, and the unused API key gets none"
+if render_ok "${ENTRA[@]}" --set ontrack.ai.anthropic.foundry.entraId.clientSecret.existingSecret=yontrack-entra \
+    --set ontrack.ai.anthropic.foundry.entraId.clientSecret.external.enabled=true \
+    --set ontrack.ai.anthropic.apiKey.existingSecret=yontrack-ai --set ontrack.ai.anthropic.apiKey.external.enabled=true; then
+    assert_equals "AI ExternalSecrets" "$(manifests "$AI_ES | .metadata.name")" "ontrack-ontrack-ai-foundry-client-secret-external-secret"
+    assert_json "$(manifests_json "$AI_ES | .spec | [.target.name, .data[0].secretKey, .data[0].remoteRef.property]")" '.' '["yontrack-entra","client-secret","client-secret"]'
+fi
+
+test_case "No ExternalSecret for Entra ID with a workload identity"
+if render_ok "${ENTRA[@]}" --set ontrack.ai.anthropic.foundry.entraId.workloadIdentity.enabled=true \
+    --set ontrack.ai.anthropic.foundry.entraId.clientSecret.external.enabled=true; then
+    assert_equals "AI ExternalSecrets" "$(manifests "$AI_ES | .metadata.name")" ""
+fi
+
+test_case "The key of an OpenAI-compatible provider can be created by an ExternalSecret"
+if render_ok "${OPENAI[@]}" --set ontrack.ai.openaiCompatible.apiKey.existingSecret=yontrack-openai \
+    --set ontrack.ai.openaiCompatible.apiKey.external.enabled=true; then
+    assert_equals "AI ExternalSecrets" "$(manifests "$AI_ES | .metadata.name")" "ontrack-ontrack-ai-openai-compatible-api-key-external-secret"
+    assert_equals "API key env" "$(ontrack_env '_OPENAI_COMPATIBLE_API_KEY$')" "ONTRACK_CONFIG_EXTENSION_AI_OPENAI_COMPATIBLE_API_KEY=yontrack-openai:api-key"
+fi
+
+test_case "The ExternalSecret of an AI credential needs the name of the Secret"
+render_fails_with "ontrack.ai.openaiCompatible.apiKey.existingSecret is required when ontrack.ai.openaiCompatible.apiKey.external.enabled is true" \
+    "${OPENAI[@]}" --set ontrack.ai.openaiCompatible.apiKey.external.enabled=true
+
 test_case "The schema refuses an API key given as a plain value"
 render_fails_with "apiKey" "${AI[@]}" --set ontrack.ai.anthropic.apiKey=sk-plain
 

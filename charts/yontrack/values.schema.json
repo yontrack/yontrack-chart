@@ -169,6 +169,37 @@
                       "type": "string",
                       "minLength": 1,
                       "description": "Key in the Secret"
+                    },
+                    "external": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "description": "Using an external secret to create the existingSecret Secret",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "refreshInterval": {
+                          "type": "string"
+                        },
+                        "store": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "path": {
+                              "type": "string"
+                            },
+                            "key": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
                     }
                   }
                 },
@@ -216,6 +247,37 @@
                               "type": "string",
                               "minLength": 1,
                               "description": "Key in the Secret"
+                            },
+                            "external": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "description": "Using an external secret to create the existingSecret Secret",
+                              "properties": {
+                                "enabled": {
+                                  "type": "boolean"
+                                },
+                                "refreshInterval": {
+                                  "type": "string"
+                                },
+                                "store": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
+                                      "type": "string"
+                                    },
+                                    "path": {
+                                      "type": "string"
+                                    },
+                                    "key": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
                             }
                           }
                         },
@@ -286,6 +348,37 @@
                       "type": "string",
                       "minLength": 1,
                       "description": "Key in the Secret"
+                    },
+                    "external": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "description": "Using an external secret to create the existingSecret Secret",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "refreshInterval": {
+                          "type": "string"
+                        },
+                        "store": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "path": {
+                              "type": "string"
+                            },
+                            "key": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
                     }
                   }
                 }

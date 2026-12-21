@@ -707,6 +707,30 @@ credentials are always read from an **existing Secret**, referenced by name and 
 takes them as plain values. The chart checks the configuration when rendering, and Yontrack checks it
 again at startup. Changing it restarts the backend.
 
+Each of these Secrets can be created by the [External Secrets Operator](https://external-secrets.io/),
+as for the license key: set `external.enabled` next to `existingSecret`, which is then the target of
+the ExternalSecret. An ExternalSecret is only rendered for a credential the configuration uses. For
+example, for the key of the Anthropic API, kept in Vault:
+
+```yaml
+ontrack:
+  ai:
+    anthropic:
+      apiKey:
+        existingSecret: yontrack-ai
+        existingSecretKey: api-key
+        external:
+          enabled: true
+          store:
+            name: vault-backend
+            kind: ClusterSecretStore
+            path: ontrack/ai
+            key: api-key
+```
+
+The same `external` block is available for `anthropic.foundry.entraId.clientSecret` and
+`openaiCompatible.apiKey`.
+
 The caps and limits (`ontrack.ai.caps.*`), `timeout`, `maxRetries`, `sessionRetention` and
 `turnTimeout` are left to the defaults of Yontrack when null.
 

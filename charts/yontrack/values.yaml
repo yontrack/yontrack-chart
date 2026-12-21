@@ -407,6 +407,22 @@ ontrack:
         existingSecret: ""
         # -- Key of the API key in the Secret
         existingSecretKey: api-key
+        # -- Using an external secret to create the `existingSecret` Secret
+        external:
+          # -- Activate the creation of the External secret (`existingSecret` is then required, as its target)
+          enabled: false
+          # -- Refresh interval
+          refreshInterval: 6h
+          # -- Location of the secret to bind to
+          store:
+            # -- Name of the secret store
+            name: vault-backend
+            # -- Scope of the secret store
+            kind: ClusterSecretStore
+            # -- Path to the secret in the store
+            path: ontrack/ai
+            # -- Name of the property holding the API key in the store
+            key: api-key
       # Claude on Microsoft Foundry, when `variant` is `FOUNDRY`
       foundry:
         # -- Name of the Foundry resource, giving `https://<resource>.services.ai.azure.com/anthropic`.
@@ -428,6 +444,22 @@ ontrack:
             existingSecret: ""
             # -- Key of the client secret in the Secret
             existingSecretKey: client-secret
+            # -- Using an external secret to create the `existingSecret` Secret
+            external:
+              # -- Activate the creation of the External secret (`existingSecret` is then required, as its target)
+              enabled: false
+              # -- Refresh interval
+              refreshInterval: 6h
+              # -- Location of the secret to bind to
+              store:
+                # -- Name of the secret store
+                name: vault-backend
+                # -- Scope of the secret store
+                kind: ClusterSecretStore
+                # -- Path to the secret in the store
+                path: ontrack/ai
+                # -- Name of the property holding the client secret in the store
+                key: client-secret
           # AKS workload identity: no secret. The service account needs the
           # `azure.workload.identity/client-id: <clientId>` annotation (`serviceAccount.annotations`).
           workloadIdentity:
@@ -456,6 +488,22 @@ ontrack:
         existingSecret: ""
         # -- Key of the API key in the Secret
         existingSecretKey: api-key
+        # -- Using an external secret to create the `existingSecret` Secret
+        external:
+          # -- Activate the creation of the External secret (`existingSecret` is then required, as its target)
+          enabled: false
+          # -- Refresh interval
+          refreshInterval: 6h
+          # -- Location of the secret to bind to
+          store:
+            # -- Name of the secret store
+            name: vault-backend
+            # -- Scope of the secret store
+            kind: ClusterSecretStore
+            # -- Path to the secret in the store
+            path: ontrack/ai
+            # -- Name of the property holding the API key in the store
+            key: api-key
   # Management configuration
   management:
     metrics:

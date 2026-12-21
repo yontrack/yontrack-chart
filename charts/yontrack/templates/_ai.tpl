@@ -2,7 +2,8 @@
 Environment of the AI assistant (`ontrack.config.extension.ai.*`), for the backend Deployment only: nothing at all
 when the assistant is disabled. The contract migrations Job does not need it, the assistant being disabled there.
 
-Each variable is a (suffix, value) pair, or a (suffix, secret reference) pair for a credential. Values left to null
+Each variable is a (suffix, value) pair, or a (suffix, secret reference) pair for a credential (see
+ontrack.ai.credentials). Values left to null
 (or empty) are not rendered, so that the defaults of Yontrack apply, and neither are the variables set in ontrack.env
 or ontrack.envMap.
 */}}
@@ -47,12 +48,7 @@ or ontrack.envMap.
     (list "ANTHROPIC_FOUNDRY_ENTRA_ID_AUTHORITY_HOST" $entraId.authorityHost)) }}
 {{- if eq (include "ontrack.ai.workloadIdentity" .) "true" }}
 {{- $vars = append $vars (list "ANTHROPIC_FOUNDRY_ENTRA_ID_FEDERATED_TOKEN_FILE" $entraId.workloadIdentity.federatedTokenFile) }}
-{{- else }}
-{{- $vars = append $vars (list "ANTHROPIC_FOUNDRY_ENTRA_ID_CLIENT_SECRET" $entraId.clientSecret) }}
 {{- end }}
-{{- else }}
-{{- /* The API key is not used with Entra ID: no reference to its Secret then */}}
-{{- $vars = append $vars (list "ANTHROPIC_API_KEY" $anthropic.apiKey) }}
 {{- end }}
 {{- else if eq $ai.provider "bedrock" }}
 {{- $vars = concat $vars (list
@@ -60,9 +56,10 @@ or ontrack.envMap.
     (list "BEDROCK_ENDPOINT" $ai.bedrock.endpoint)
     (list "BEDROCK_MAX_TOKENS" $ai.bedrock.maxTokens)) }}
 {{- else if eq $ai.provider "openai-compatible" }}
-{{- $vars = concat $vars (list
-    (list "OPENAI_COMPATIBLE_BASE_URL" $ai.openaiCompatible.baseUrl)
-    (list "OPENAI_COMPATIBLE_API_KEY" $ai.openaiCompatible.apiKey)) }}
+{{- $vars = append $vars (list "OPENAI_COMPATIBLE_BASE_URL" $ai.openaiCompatible.baseUrl) }}
+{{- end }}
+{{- range include "ontrack.ai.credentials" . | fromJsonArray }}
+{{- $vars = append $vars (list .variable .ref) }}
 {{- end }}
 {{- $userEnv := include "ontrack.backend.userEnv" . | fromJsonArray }}
 {{- range $vars }}
@@ -88,6 +85,37 @@ or ontrack.envMap.
 {{- end }}
 {{- end }}
 {{- end }}
+{{- end }}
+
+{{/*
+Credentials of the AI assistant in use, as a JSON array of:
+- variable: suffix of the variable
+- id: short name, for the name of their ExternalSecret
+- path: path of the secret reference in the values, for the messages
+- ref: the secret reference (existingSecret, existingSecretKey, external)
+Nothing when the assistant is disabled. The API key of Anthropic is not used with Entra ID, nor a client secret with a
+workload identity: no reference to their Secret then.
+*/}}
+{{- define "ontrack.ai.credentials" -}}
+{{- $ai := .Values.ontrack.ai }}
+{{- $credentials := list }}
+{{- if $ai.enabled }}
+{{- if eq $ai.provider "anthropic" }}
+{{- if eq (include "ontrack.ai.entraId" .) "true" }}
+{{- if ne (include "ontrack.ai.workloadIdentity" .) "true" }}
+{{- $credentials = append $credentials (dict "variable" "ANTHROPIC_FOUNDRY_ENTRA_ID_CLIENT_SECRET" "id" "foundry-client-secret"
+    "path" "ontrack.ai.anthropic.foundry.entraId.clientSecret" "ref" $ai.anthropic.foundry.entraId.clientSecret) }}
+{{- end }}
+{{- else }}
+{{- $credentials = append $credentials (dict "variable" "ANTHROPIC_API_KEY" "id" "anthropic-api-key"
+    "path" "ontrack.ai.anthropic.apiKey" "ref" $ai.anthropic.apiKey) }}
+{{- end }}
+{{- else if eq $ai.provider "openai-compatible" }}
+{{- $credentials = append $credentials (dict "variable" "OPENAI_COMPATIBLE_API_KEY" "id" "openai-compatible-api-key"
+    "path" "ontrack.ai.openaiCompatible.apiKey" "ref" $ai.openaiCompatible.apiKey) }}
+{{- end }}
+{{- end }}
+{{- toJson $credentials }}
 {{- end }}
 
 {{/*
@@ -168,5 +196,10 @@ the rules across several values `fail`.
 {{- $_ := required "ontrack.ai.bedrock.region is required" $ai.bedrock.region }}
 {{- else }}
 {{- $_ := required "ontrack.ai.openaiCompatible.baseUrl is required" $ai.openaiCompatible.baseUrl }}
+{{- end }}
+{{- range include "ontrack.ai.credentials" . | fromJsonArray }}
+{{- if and .ref.external.enabled (not .ref.existingSecret) }}
+{{- fail (printf "%s.existingSecret is required when %s.external.enabled is true (it is the target of the ExternalSecret)" .path .path) }}
+{{- end }}
 {{- end }}
 {{- end }}

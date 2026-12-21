@@ -285,12 +285,28 @@ A Helm chart for Kubernetes
 | nodeSelector | object | `{}` | Node selectors for the Yontrack resources |
 | ontrack.ai.anthropic.apiKey.existingSecret | string | `""` | Name of the existing Secret holding the API key |
 | ontrack.ai.anthropic.apiKey.existingSecretKey | string | `"api-key"` | Key of the API key in the Secret |
+| ontrack.ai.anthropic.apiKey.external | object | `{"enabled":false,"refreshInterval":"6h","store":{"key":"api-key","kind":"ClusterSecretStore","name":"vault-backend","path":"ontrack/ai"}}` | Using an external secret to create the `existingSecret` Secret |
+| ontrack.ai.anthropic.apiKey.external.enabled | bool | `false` | Activate the creation of the External secret (`existingSecret` is then required, as its target) |
+| ontrack.ai.anthropic.apiKey.external.refreshInterval | string | `"6h"` | Refresh interval |
+| ontrack.ai.anthropic.apiKey.external.store | object | `{"key":"api-key","kind":"ClusterSecretStore","name":"vault-backend","path":"ontrack/ai"}` | Location of the secret to bind to |
+| ontrack.ai.anthropic.apiKey.external.store.key | string | `"api-key"` | Name of the property holding the API key in the store |
+| ontrack.ai.anthropic.apiKey.external.store.kind | string | `"ClusterSecretStore"` | Scope of the secret store |
+| ontrack.ai.anthropic.apiKey.external.store.name | string | `"vault-backend"` | Name of the secret store |
+| ontrack.ai.anthropic.apiKey.external.store.path | string | `"ontrack/ai"` | Path to the secret in the store |
 | ontrack.ai.anthropic.baseUrl | string | `""` | Base URL of the API. When empty: `https://api.anthropic.com` for the Anthropic API; for Foundry, set either this (the `/anthropic` endpoint of the resource) or `foundry.resource`. |
 | ontrack.ai.anthropic.foundry.authentication | string | `"API_KEY"` | `API_KEY` (the key of `anthropic.apiKey`) or `ENTRA_ID` (a token from Microsoft Entra ID) |
 | ontrack.ai.anthropic.foundry.entraId.authorityHost | string | `""` | Authority host, for the sovereign clouds. Left to the backend default (`https://login.microsoftonline.com`) when empty. |
 | ontrack.ai.anthropic.foundry.entraId.clientId | string | `""` | Client ID of the application, or of the workload identity (required) |
 | ontrack.ai.anthropic.foundry.entraId.clientSecret.existingSecret | string | `""` | Name of the existing Secret holding the client secret |
 | ontrack.ai.anthropic.foundry.entraId.clientSecret.existingSecretKey | string | `"client-secret"` | Key of the client secret in the Secret |
+| ontrack.ai.anthropic.foundry.entraId.clientSecret.external | object | `{"enabled":false,"refreshInterval":"6h","store":{"key":"client-secret","kind":"ClusterSecretStore","name":"vault-backend","path":"ontrack/ai"}}` | Using an external secret to create the `existingSecret` Secret |
+| ontrack.ai.anthropic.foundry.entraId.clientSecret.external.enabled | bool | `false` | Activate the creation of the External secret (`existingSecret` is then required, as its target) |
+| ontrack.ai.anthropic.foundry.entraId.clientSecret.external.refreshInterval | string | `"6h"` | Refresh interval |
+| ontrack.ai.anthropic.foundry.entraId.clientSecret.external.store | object | `{"key":"client-secret","kind":"ClusterSecretStore","name":"vault-backend","path":"ontrack/ai"}` | Location of the secret to bind to |
+| ontrack.ai.anthropic.foundry.entraId.clientSecret.external.store.key | string | `"client-secret"` | Name of the property holding the client secret in the store |
+| ontrack.ai.anthropic.foundry.entraId.clientSecret.external.store.kind | string | `"ClusterSecretStore"` | Scope of the secret store |
+| ontrack.ai.anthropic.foundry.entraId.clientSecret.external.store.name | string | `"vault-backend"` | Name of the secret store |
+| ontrack.ai.anthropic.foundry.entraId.clientSecret.external.store.path | string | `"ontrack/ai"` | Path to the secret in the store |
 | ontrack.ai.anthropic.foundry.entraId.tenantId | string | `""` | ID of the Entra ID tenant (required) |
 | ontrack.ai.anthropic.foundry.entraId.workloadIdentity.enabled | bool | `false` | Uses the workload identity: adds the `azure.workload.identity/use: "true"` label to the backend pod, and reads the federated token file the AKS webhook mounts |
 | ontrack.ai.anthropic.foundry.entraId.workloadIdentity.federatedTokenFile | string | `"/var/run/secrets/azure/tokens/azure-identity-token"` | Path of the federated token file (the `AZURE_FEDERATED_TOKEN_FILE` of the AKS webhook) |
@@ -313,6 +329,14 @@ A Helm chart for Kubernetes
 | ontrack.ai.models | list | `[]` | Models a user may choose from. Required when enabled. |
 | ontrack.ai.openaiCompatible.apiKey.existingSecret | string | `""` | Name of the existing Secret holding the API key |
 | ontrack.ai.openaiCompatible.apiKey.existingSecretKey | string | `"api-key"` | Key of the API key in the Secret |
+| ontrack.ai.openaiCompatible.apiKey.external | object | `{"enabled":false,"refreshInterval":"6h","store":{"key":"api-key","kind":"ClusterSecretStore","name":"vault-backend","path":"ontrack/ai"}}` | Using an external secret to create the `existingSecret` Secret |
+| ontrack.ai.openaiCompatible.apiKey.external.enabled | bool | `false` | Activate the creation of the External secret (`existingSecret` is then required, as its target) |
+| ontrack.ai.openaiCompatible.apiKey.external.refreshInterval | string | `"6h"` | Refresh interval |
+| ontrack.ai.openaiCompatible.apiKey.external.store | object | `{"key":"api-key","kind":"ClusterSecretStore","name":"vault-backend","path":"ontrack/ai"}` | Location of the secret to bind to |
+| ontrack.ai.openaiCompatible.apiKey.external.store.key | string | `"api-key"` | Name of the property holding the API key in the store |
+| ontrack.ai.openaiCompatible.apiKey.external.store.kind | string | `"ClusterSecretStore"` | Scope of the secret store |
+| ontrack.ai.openaiCompatible.apiKey.external.store.name | string | `"vault-backend"` | Name of the secret store |
+| ontrack.ai.openaiCompatible.apiKey.external.store.path | string | `"ontrack/ai"` | Path to the secret in the store |
 | ontrack.ai.openaiCompatible.baseUrl | string | `""` | Base URL of the Chat Completions API, for example `https://api.openai.com/v1` (required) |
 | ontrack.ai.provider | string | `""` | Kind of the model provider: `anthropic` (the Anthropic API, or Claude on Microsoft Foundry), `bedrock` (Amazon Bedrock) or `openai-compatible` (any Chat Completions API). Required when enabled. |
 | ontrack.ai.sessionRetention | string | `nil` | Inactive sessions are deleted after this number of days. Left to the backend default (30) when null. |
