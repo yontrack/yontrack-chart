@@ -1,0 +1,394 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "ontrack": {
+      "type": "object",
+      "properties": {
+        "ai": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Enables the AI assistant"
+            },
+            "provider": {
+              "type": "string",
+              "enum": [
+                "",
+                "anthropic",
+                "bedrock",
+                "openai-compatible"
+              ],
+              "description": "Kind of the model provider"
+            },
+            "models": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "Models a user may choose from"
+            },
+            "defaultModel": {
+              "type": "string",
+              "description": "Model used when the user does not choose one"
+            },
+            "timeout": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "description": "Timeout of one call to the model, in seconds"
+            },
+            "maxRetries": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "Retries of a failed call to the model"
+            },
+            "caps": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "maxTurnsPerSession": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "description": "Maximum number of turns of one session"
+                },
+                "maxToolCallsPerTurn": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "description": "Maximum number of tool calls in one turn"
+                },
+                "maxTokensPerTurn": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "description": "Maximum number of tokens in one turn"
+                },
+                "dailyTokenBudget": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "description": "Daily budget of tokens of each user"
+                },
+                "toolResultMaxSize": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "description": "Maximum size of the result of one tool call"
+                },
+                "maxMessageLength": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "description": "Maximum length of a message of a user"
+                },
+                "maxReplyLength": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "description": "Maximum length of the text of a reply"
+                }
+              },
+              "description": "Caps and limits"
+            },
+            "sessionRetention": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "description": "Retention of the inactive sessions, in days"
+            },
+            "turnTimeout": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "description": "Timeout of a turn no replica processes, in minutes"
+            },
+            "anthropic": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "variant": {
+                  "type": "string",
+                  "enum": [
+                    "ANTHROPIC",
+                    "FOUNDRY"
+                  ]
+                },
+                "baseUrl": {
+                  "type": "string",
+                  "description": "Base URL of the API"
+                },
+                "maxTokens": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "description": "Maximum number of tokens of one reply"
+                },
+                "apiKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "API key, from an existing Secret",
+                  "properties": {
+                    "existingSecret": {
+                      "type": "string",
+                      "description": "Name of the existing Secret"
+                    },
+                    "existingSecretKey": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Key in the Secret"
+                    },
+                    "external": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "description": "Using an external secret to create the existingSecret Secret",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "refreshInterval": {
+                          "type": "string"
+                        },
+                        "store": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "path": {
+                              "type": "string"
+                            },
+                            "key": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "foundry": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "resource": {
+                      "type": "string",
+                      "description": "Name of the Foundry resource"
+                    },
+                    "authentication": {
+                      "type": "string",
+                      "enum": [
+                        "API_KEY",
+                        "ENTRA_ID"
+                      ]
+                    },
+                    "entraId": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "tenantId": {
+                          "type": "string",
+                          "description": "ID of the Entra ID tenant"
+                        },
+                        "clientId": {
+                          "type": "string",
+                          "description": "Client ID"
+                        },
+                        "authorityHost": {
+                          "type": "string",
+                          "description": "Authority host"
+                        },
+                        "clientSecret": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "description": "Client secret, from an existing Secret",
+                          "properties": {
+                            "existingSecret": {
+                              "type": "string",
+                              "description": "Name of the existing Secret"
+                            },
+                            "existingSecretKey": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Key in the Secret"
+                            },
+                            "external": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "description": "Using an external secret to create the existingSecret Secret",
+                              "properties": {
+                                "enabled": {
+                                  "type": "boolean"
+                                },
+                                "refreshInterval": {
+                                  "type": "string"
+                                },
+                                "store": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
+                                      "type": "string"
+                                    },
+                                    "path": {
+                                      "type": "string"
+                                    },
+                                    "key": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "workloadIdentity": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "federatedTokenFile": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "description": "AKS workload identity"
+                        }
+                      },
+                      "description": "Microsoft Entra ID"
+                    }
+                  },
+                  "description": "Claude on Microsoft Foundry"
+                }
+              },
+              "description": "Options of the anthropic provider"
+            },
+            "bedrock": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "region": {
+                  "type": "string",
+                  "description": "AWS region"
+                },
+                "endpoint": {
+                  "type": "string",
+                  "description": "Endpoint of the Bedrock runtime"
+                },
+                "maxTokens": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "description": "Maximum number of tokens of one reply"
+                }
+              },
+              "description": "Options of the bedrock provider"
+            },
+            "openaiCompatible": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "baseUrl": {
+                  "type": "string",
+                  "description": "Base URL of the Chat Completions API"
+                },
+                "apiKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "API key, from an existing Secret",
+                  "properties": {
+                    "existingSecret": {
+                      "type": "string",
+                      "description": "Name of the existing Secret"
+                    },
+                    "existingSecretKey": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Key in the Secret"
+                    },
+                    "external": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "description": "Using an external secret to create the existingSecret Secret",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "refreshInterval": {
+                          "type": "string"
+                        },
+                        "store": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "path": {
+                              "type": "string"
+                            },
+                            "key": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "description": "Options of the openai-compatible provider"
+            }
+          },
+          "description": "AI assistant (ontrack.config.extension.ai.*)"
+        }
+      }
+    }
+  }
+}

@@ -691,6 +691,184 @@ elasticsearch:
 
 When the export is enabled, the Elasticsearch health indicator is part of the health of Yontrack.
 
+# AI assistant
+
+Yontrack 6.1 and later have an AI assistant, which calls a model through a provider chosen by
+whoever deploys Yontrack. It is **disabled by default**: with `ontrack.ai.enabled: false`, the chart
+renders nothing about it.
+
+> When the assistant is enabled, Yontrack data - query results, the messages of the users, the drafts
+> they work on - is sent to the configured provider. See
+> [Deploying the assistant](https://github.com/yontrack/yontrack/blob/main/ontrack-docs/docs/content/ai-assistant/deployment.md)
+> in the documentation of Yontrack.
+
+The `ontrack.ai.*` values map to the `ontrack.config.extension.ai.*` properties of the backend. The
+credentials are always read from an **existing Secret**, referenced by name and key: the chart never
+takes them as plain values. The chart checks the configuration when rendering, and Yontrack checks it
+again at startup. Changing it restarts the backend.
+
+Each of these Secrets can be created by the [External Secrets Operator](https://external-secrets.io/),
+as for the license key: set `external.enabled` next to `existingSecret`, which is then the target of
+the ExternalSecret. An ExternalSecret is only rendered for a credential the configuration uses. For
+example, for the key of the Anthropic API, kept in Vault:
+
+```yaml
+ontrack:
+  ai:
+    anthropic:
+      apiKey:
+        existingSecret: yontrack-ai
+        existingSecretKey: api-key
+        external:
+          enabled: true
+          store:
+            name: vault-backend
+            kind: ClusterSecretStore
+            path: ontrack/ai
+            key: api-key
+```
+
+The same `external` block is available for `anthropic.foundry.entraId.clientSecret` and
+`openaiCompatible.apiKey`.
+
+The caps and limits (`ontrack.ai.caps.*`), `timeout`, `maxRetries`, `sessionRetention` and
+`turnTimeout` are left to the defaults of Yontrack when null.
+
+## Anthropic API
+
+```yaml
+ontrack:
+  ai:
+    enabled: true
+    provider: anthropic
+    models:
+      - claude-sonnet-4-5
+      - claude-haiku-4-5
+    defaultModel: claude-sonnet-4-5
+    anthropic:
+      apiKey:
+        existingSecret: yontrack-ai
+        existingSecretKey: api-key
+```
+
+## Claude on Microsoft Foundry
+
+The models are the names of the deployments of the Foundry resource. The endpoint is given by
+`foundry.resource` (`https://<resource>.services.ai.azure.com/anthropic`) or by `anthropic.baseUrl`,
+exactly one of the two.
+
+With an API key of the resource:
+
+```yaml
+ontrack:
+  ai:
+    enabled: true
+    provider: anthropic
+    models:
+      - my-claude-deployment
+    anthropic:
+      variant: FOUNDRY
+      apiKey:
+        existingSecret: yontrack-ai
+      foundry:
+        resource: my-foundry-resource
+```
+
+With Microsoft Entra ID and a service principal, its client secret in a Secret:
+
+```yaml
+    anthropic:
+      variant: FOUNDRY
+      foundry:
+        resource: my-foundry-resource
+        authentication: ENTRA_ID
+        entraId:
+          tenantId: <tenant ID>
+          clientId: <client ID of the application>
+          clientSecret:
+            existingSecret: yontrack-ai-entra
+            existingSecretKey: client-secret
+```
+
+With an **AKS workload identity**, no secret at all:
+
+```yaml
+serviceAccount:
+  annotations:
+    azure.workload.identity/client-id: <client ID of the workload identity>
+ontrack:
+  ai:
+    # ...
+    anthropic:
+      variant: FOUNDRY
+      foundry:
+        resource: my-foundry-resource
+        authentication: ENTRA_ID
+        entraId:
+          tenantId: <tenant ID>
+          clientId: <client ID of the workload identity>
+          workloadIdentity:
+            enabled: true
+```
+
+The chart then adds the `azure.workload.identity/use: "true"` label to the backend pod, so that the
+AKS webhook mounts the federated token, and points Yontrack to it
+(`entraId.workloadIdentity.federatedTokenFile`, `/var/run/secrets/azure/tokens/azure-identity-token`
+by default). The workload identity needs a federated credential for the service account of the
+chart, and the role to call the deployments of the resource. Managed identities are not supported
+by Yontrack.
+
+The backend pod does not mount the token of its service account (`automountServiceAccountToken: false`,
+unless the Kubernetes post-processing of auto-versioning is enabled): the workload identity webhook
+projects its own token, so it works either way. The same goes for IRSA and EKS Pod Identity below.
+
+## Amazon Bedrock
+
+```yaml
+ontrack:
+  ai:
+    enabled: true
+    provider: bedrock
+    models:
+      - eu.anthropic.claude-sonnet-4-5-20250929-v1:0
+    bedrock:
+      region: eu-west-1
+      # endpoint: https://vpce-...   # a VPC endpoint, instead of the one of the region
+```
+
+The credentials come from the standard AWS credentials chain, so no Secret is needed when the pod has
+an identity. With IRSA on EKS, annotate the service account of the chart with the role, which must be
+allowed to call `bedrock:InvokeModel` (and `bedrock:InvokeModelWithResponseStream`) on the models:
+
+```yaml
+serviceAccount:
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::<account>:role/<role>
+```
+
+With EKS Pod Identity, associate the role with the service account instead: nothing to set in the
+chart. Static keys, if you must, are set from a Secret in `ontrack.env`
+(`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` with `valueFrom.secretKeyRef`).
+
+## OpenAI-compatible providers
+
+Any Chat Completions API: OpenAI, Azure/Foundry OpenAI, OpenRouter, LiteLLM, vLLM, Ollama...
+
+```yaml
+ontrack:
+  ai:
+    enabled: true
+    provider: openai-compatible
+    models:
+      - gpt-4.1
+    openaiCompatible:
+      baseUrl: https://api.openai.com/v1
+      # Optional: without it, no Authorization header is sent (Ollama, vLLM...)
+      apiKey:
+        existingSecret: yontrack-ai
+        existingSecretKey: api-key
+```
+
 # Audit trail evidence storage
 
 The audit trail of Yontrack 6 stores its evidence files in an S3-compatible bucket.

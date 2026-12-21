@@ -1543,6 +1543,243 @@ if render_ok --set management.service.specific=true --set service.annotations.te
     assert_json "$(manifests_json "$SVC_MGT | .metadata.annotations")" '.' '{"mgt":"m"}'
 fi
 
+echo "AI assistant"
+
+# Values of the AI assistant (#222)
+AI_JOB='select(.kind == "Job" and (.metadata.name | test("contract-migrations")))'
+
+test_case "Nothing about the AI assistant by default"
+if render_ok; then
+    assert_equals "AI env" "$(ontrack_env '^ONTRACK_CONFIG_EXTENSION_AI_')" ""
+fi
+
+# The AI assistant enabled on the Anthropic API, with its key in an existing Secret
+AI=(--set ontrack.ai.enabled=true --set ontrack.ai.provider=anthropic --set 'ontrack.ai.models={claude-sonnet-4-5}'
+    --set ontrack.ai.anthropic.apiKey.existingSecret=yontrack-ai)
+
+test_case "The AI assistant on the Anthropic API reads its key from an existing Secret"
+if render_ok "${AI[@]}"; then
+    assert_equals "AI env" "$(ontrack_env '^ONTRACK_CONFIG_EXTENSION_AI_' | sort | tr '\n' ' ')" \
+        "ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_API_KEY=yontrack-ai:api-key ONTRACK_CONFIG_EXTENSION_AI_ENABLED=true ONTRACK_CONFIG_EXTENSION_AI_MODELS=claude-sonnet-4-5 ONTRACK_CONFIG_EXTENSION_AI_PROVIDER=anthropic "
+fi
+
+test_case "The default model, the timeouts and the caps of the AI assistant are rendered when set"
+if render_ok "${AI[@]}" --set 'ontrack.ai.models={claude-sonnet-4-5,claude-haiku-4-5}' --set ontrack.ai.defaultModel=claude-haiku-4-5 \
+    --set ontrack.ai.timeout=60 --set ontrack.ai.maxRetries=0 --set ontrack.ai.sessionRetention=7 --set ontrack.ai.turnTimeout=15 \
+    --set ontrack.ai.caps.maxTurnsPerSession=10 --set ontrack.ai.caps.maxToolCallsPerTurn=5 --set ontrack.ai.caps.maxTokensPerTurn=100000 \
+    --set ontrack.ai.caps.dailyTokenBudget=3000000 --set ontrack.ai.caps.toolResultMaxSize=10000 \
+    --set ontrack.ai.caps.maxMessageLength=2000 --set ontrack.ai.caps.maxReplyLength=3000 --set ontrack.ai.anthropic.maxTokens=8192; then
+    assert_equals "AI env" "$(ontrack_env '^ONTRACK_CONFIG_EXTENSION_AI_' | grep -v -e _ENABLED= -e _PROVIDER= -e _API_KEY= | sort | tr '\n' ' ')" \
+        "ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_MAX_TOKENS=8192 ONTRACK_CONFIG_EXTENSION_AI_DAILY_TOKEN_BUDGET=3000000 ONTRACK_CONFIG_EXTENSION_AI_DEFAULT_MODEL=claude-haiku-4-5 ONTRACK_CONFIG_EXTENSION_AI_MAX_MESSAGE_LENGTH=2000 ONTRACK_CONFIG_EXTENSION_AI_MAX_REPLY_LENGTH=3000 ONTRACK_CONFIG_EXTENSION_AI_MAX_RETRIES=0 ONTRACK_CONFIG_EXTENSION_AI_MAX_TOKENS_PER_TURN=100000 ONTRACK_CONFIG_EXTENSION_AI_MAX_TOOL_CALLS_PER_TURN=5 ONTRACK_CONFIG_EXTENSION_AI_MAX_TURNS_PER_SESSION=10 ONTRACK_CONFIG_EXTENSION_AI_MODELS=claude-sonnet-4-5,claude-haiku-4-5 ONTRACK_CONFIG_EXTENSION_AI_SESSION_RETENTION=7 ONTRACK_CONFIG_EXTENSION_AI_TIMEOUT=60 ONTRACK_CONFIG_EXTENSION_AI_TOOL_RESULT_MAX_SIZE=10000 ONTRACK_CONFIG_EXTENSION_AI_TURN_TIMEOUT=15 "
+fi
+
+test_case "The contract migrations Job has nothing about the AI assistant"
+if render_ok "${AI[@]}" "${ZDU[@]}"; then
+    assert_equals "Job exists" "$(manifests "$AI_JOB | .kind")" "Job"
+    assert_equals "AI env of the Job" "$(manifests "$AI_JOB | .spec.template.spec.containers[].env[] | select(.name | test(\"^ONTRACK_CONFIG_EXTENSION_AI_\")) | .name")" ""
+fi
+
+test_case "The large numbers of the AI assistant from a values file are rendered as integers"
+cat > "$TMP/ai-caps.yaml" <<'YAML'
+ontrack:
+  ai:
+    caps:
+      dailyTokenBudget: 3000000
+      maxTokensPerTurn: 1500000
+YAML
+if render_ok "${AI[@]}" -f "$TMP/ai-caps.yaml"; then
+    assert_equals "AI env" "$(ontrack_env '_(DAILY_TOKEN_BUDGET|MAX_TOKENS_PER_TURN)$' | sort | tr '\n' ' ')" \
+        "ONTRACK_CONFIG_EXTENSION_AI_DAILY_TOKEN_BUDGET=3000000 ONTRACK_CONFIG_EXTENSION_AI_MAX_TOKENS_PER_TURN=1500000 "
+fi
+
+# Only the variables of a provider, without the shared ones
+ai_provider_env() {
+    ontrack_env '^ONTRACK_CONFIG_EXTENSION_AI_' | grep -v -e _ENABLED= -e _PROVIDER= -e _MODELS= | sort | tr '\n' ' '
+}
+
+FOUNDRY=(--set ontrack.ai.anthropic.variant=FOUNDRY --set ontrack.ai.anthropic.foundry.resource=my-foundry)
+
+test_case "Claude on Foundry with an API key"
+if render_ok "${AI[@]}" "${FOUNDRY[@]}"; then
+    assert_equals "AI env" "$(ai_provider_env)" \
+        "ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_API_KEY=yontrack-ai:api-key ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_FOUNDRY_AUTHENTICATION=API_KEY ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_FOUNDRY_RESOURCE=my-foundry ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_VARIANT=FOUNDRY "
+fi
+
+test_case "Claude on Foundry through its base URL"
+if render_ok "${AI[@]}" --set ontrack.ai.anthropic.variant=FOUNDRY \
+    --set ontrack.ai.anthropic.baseUrl=https://my-foundry.services.ai.azure.com/anthropic; then
+    assert_equals "AI env" "$(ai_provider_env)" \
+        "ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_API_KEY=yontrack-ai:api-key ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_BASE_URL=https://my-foundry.services.ai.azure.com/anthropic ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_FOUNDRY_AUTHENTICATION=API_KEY ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_VARIANT=FOUNDRY "
+fi
+
+ENTRA=(--set ontrack.ai.enabled=true --set ontrack.ai.provider=anthropic --set 'ontrack.ai.models={my-claude}' "${FOUNDRY[@]}"
+    --set ontrack.ai.anthropic.foundry.authentication=ENTRA_ID
+    --set ontrack.ai.anthropic.foundry.entraId.tenantId=my-tenant --set ontrack.ai.anthropic.foundry.entraId.clientId=my-client)
+
+test_case "Claude on Foundry with Entra ID and a client secret"
+if render_ok "${ENTRA[@]}" --set ontrack.ai.anthropic.foundry.entraId.clientSecret.existingSecret=yontrack-entra; then
+    assert_equals "AI env" "$(ai_provider_env)" \
+        "ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_FOUNDRY_AUTHENTICATION=ENTRA_ID ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_FOUNDRY_ENTRA_ID_CLIENT_ID=my-client ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_FOUNDRY_ENTRA_ID_CLIENT_SECRET=yontrack-entra:client-secret ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_FOUNDRY_ENTRA_ID_TENANT_ID=my-tenant ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_FOUNDRY_RESOURCE=my-foundry ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_VARIANT=FOUNDRY "
+    assert_equals "Workload identity label" "$(manifests "$ONTRACK | .spec.template.metadata.labels[\"azure.workload.identity/use\"]")" "null"
+fi
+
+test_case "Claude on Foundry with Entra ID and a workload identity"
+if render_ok "${ENTRA[@]}" --set ontrack.ai.anthropic.foundry.entraId.workloadIdentity.enabled=true \
+    --set ontrack.ai.anthropic.foundry.entraId.authorityHost=https://login.microsoftonline.us; then
+    assert_equals "AI env" "$(ai_provider_env)" \
+        "ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_FOUNDRY_AUTHENTICATION=ENTRA_ID ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_FOUNDRY_ENTRA_ID_AUTHORITY_HOST=https://login.microsoftonline.us ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_FOUNDRY_ENTRA_ID_CLIENT_ID=my-client ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_FOUNDRY_ENTRA_ID_FEDERATED_TOKEN_FILE=/var/run/secrets/azure/tokens/azure-identity-token ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_FOUNDRY_ENTRA_ID_TENANT_ID=my-tenant ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_FOUNDRY_RESOURCE=my-foundry ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_VARIANT=FOUNDRY "
+    assert_equals "Workload identity label" "$(manifests "$ONTRACK | .spec.template.metadata.labels[\"azure.workload.identity/use\"]")" "true"
+    assert_equals "Selector unchanged" "$(manifests "$ONTRACK | .spec.selector.matchLabels[\"azure.workload.identity/use\"]")" "null"
+fi
+
+test_case "Bedrock takes its credentials from the identity of the pod: no secret"
+if render_ok --set ontrack.ai.enabled=true --set ontrack.ai.provider=bedrock \
+    --set 'ontrack.ai.models={eu.anthropic.claude-sonnet-4-5-20250929-v1:0}' --set ontrack.ai.bedrock.region=eu-west-1 \
+    --set ontrack.ai.bedrock.endpoint=https://vpce-1.bedrock-runtime.eu-west-1.vpce.amazonaws.com --set ontrack.ai.bedrock.maxTokens=2048 \
+    --set ontrack.ai.anthropic.apiKey.existingSecret=ignored; then
+    assert_equals "AI env" "$(ai_provider_env)" \
+        "ONTRACK_CONFIG_EXTENSION_AI_BEDROCK_ENDPOINT=https://vpce-1.bedrock-runtime.eu-west-1.vpce.amazonaws.com ONTRACK_CONFIG_EXTENSION_AI_BEDROCK_MAX_TOKENS=2048 ONTRACK_CONFIG_EXTENSION_AI_BEDROCK_REGION=eu-west-1 "
+    assert_equals "Models" "$(ontrack_env '_AI_MODELS$')" "ONTRACK_CONFIG_EXTENSION_AI_MODELS=eu.anthropic.claude-sonnet-4-5-20250929-v1:0"
+fi
+
+OPENAI=(--set ontrack.ai.enabled=true --set ontrack.ai.provider=openai-compatible --set 'ontrack.ai.models={gpt-4.1}'
+    --set ontrack.ai.openaiCompatible.baseUrl=https://api.openai.com/v1)
+
+test_case "An OpenAI-compatible provider reads its key from an existing Secret"
+if render_ok "${OPENAI[@]}" --set ontrack.ai.openaiCompatible.apiKey.existingSecret=yontrack-openai --set ontrack.ai.openaiCompatible.apiKey.existingSecretKey=key; then
+    assert_equals "AI env" "$(ai_provider_env)" \
+        "ONTRACK_CONFIG_EXTENSION_AI_OPENAI_COMPATIBLE_API_KEY=yontrack-openai:key ONTRACK_CONFIG_EXTENSION_AI_OPENAI_COMPATIBLE_BASE_URL=https://api.openai.com/v1 "
+fi
+
+test_case "An OpenAI-compatible provider without a key"
+if render_ok "${OPENAI[@]}" --set ontrack.ai.openaiCompatible.baseUrl=http://ollama:11434/v1; then
+    assert_equals "AI env" "$(ai_provider_env)" "ONTRACK_CONFIG_EXTENSION_AI_OPENAI_COMPATIBLE_BASE_URL=http://ollama:11434/v1 "
+fi
+
+test_case "Claude on Foundry with Entra ID does not render the API key"
+if render_ok "${ENTRA[@]}" --set ontrack.ai.anthropic.foundry.entraId.workloadIdentity.enabled=true \
+    --set ontrack.ai.anthropic.apiKey.existingSecret=yontrack-ai; then
+    assert_equals "API key" "$(ontrack_env '_ANTHROPIC_API_KEY$')" ""
+fi
+
+test_case "The AI variables set in ontrack.env or ontrack.envMap are not written by the chart"
+if render_ok "${AI[@]}" --set ontrack.ai.timeout=9 \
+    --set ontrack.env[0].name=ONTRACK_CONFIG_EXTENSION_AI_TIMEOUT --set ontrack.env[0].value=30 \
+    --set ontrack.envMap.ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_API_KEY=from-env-map; then
+    assert_equals "Timeout" "$(ontrack_env '_AI_TIMEOUT$')" "ONTRACK_CONFIG_EXTENSION_AI_TIMEOUT=30"
+    assert_equals "API key" "$(ontrack_env '_ANTHROPIC_API_KEY$')" "ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_API_KEY=from-env-map"
+fi
+
+test_case "The models of the AI assistant are trimmed, like Yontrack does"
+if render_ok "${AI[@]}" --set 'ontrack.ai.models={ a, b }' --set ontrack.ai.defaultModel=b; then
+    assert_equals "Models" "$(ontrack_env '_AI_MODELS$')" "ONTRACK_CONFIG_EXTENSION_AI_MODELS=a,b"
+fi
+
+test_case "An enabled AI assistant needs a provider"
+render_fails_with "ontrack.ai.provider must be anthropic, bedrock or openai-compatible when ontrack.ai.enabled is true" \
+    "${AI[@]}" --set ontrack.ai.provider=
+
+test_case "An enabled AI assistant needs models"
+render_fails_with "ontrack.ai.models is required when ontrack.ai.enabled is true" "${AI[@]}" --set 'ontrack.ai.models=null'
+
+test_case "Several models need a default one"
+render_fails_with "ontrack.ai.defaultModel is required when ontrack.ai.models lists several" \
+    "${AI[@]}" --set 'ontrack.ai.models={a,b}'
+
+test_case "The default model must be one of the models"
+render_fails_with "ontrack.ai.defaultModel (c) must be one of ontrack.ai.models" \
+    "${AI[@]}" --set 'ontrack.ai.models={a,b}' --set ontrack.ai.defaultModel=c
+
+test_case "The Anthropic API needs the Secret of its key"
+render_fails_with "ontrack.ai.anthropic.apiKey.existingSecret is required" "${AI[@]}" --set ontrack.ai.anthropic.apiKey.existingSecret=
+
+test_case "Claude on Foundry needs exactly one of its resource and a base URL"
+render_fails_with "exactly one of ontrack.ai.anthropic.foundry.resource and ontrack.ai.anthropic.baseUrl must be set" \
+    "${AI[@]}" --set ontrack.ai.anthropic.variant=FOUNDRY
+render_fails_with "exactly one of ontrack.ai.anthropic.foundry.resource and ontrack.ai.anthropic.baseUrl must be set" \
+    "${AI[@]}" "${FOUNDRY[@]}" --set ontrack.ai.anthropic.baseUrl=https://my-foundry.services.ai.azure.com/anthropic
+
+test_case "Entra ID needs a tenant and a client"
+render_fails_with "ontrack.ai.anthropic.foundry.entraId.tenantId and clientId are required" \
+    "${ENTRA[@]}" --set ontrack.ai.anthropic.foundry.entraId.tenantId= --set ontrack.ai.anthropic.foundry.entraId.workloadIdentity.enabled=true
+
+test_case "Entra ID needs exactly one of a client secret and a workload identity"
+render_fails_with "exactly one of ontrack.ai.anthropic.foundry.entraId.clientSecret.existingSecret and ontrack.ai.anthropic.foundry.entraId.workloadIdentity.enabled must be set" \
+    "${ENTRA[@]}"
+render_fails_with "exactly one of ontrack.ai.anthropic.foundry.entraId.clientSecret.existingSecret and ontrack.ai.anthropic.foundry.entraId.workloadIdentity.enabled must be set" \
+    "${ENTRA[@]}" --set ontrack.ai.anthropic.foundry.entraId.clientSecret.existingSecret=s --set ontrack.ai.anthropic.foundry.entraId.workloadIdentity.enabled=true
+
+test_case "Bedrock needs a region"
+render_fails_with "ontrack.ai.bedrock.region is required" \
+    --set ontrack.ai.enabled=true --set ontrack.ai.provider=bedrock --set 'ontrack.ai.models={m}'
+
+test_case "An OpenAI-compatible provider needs a base URL"
+render_fails_with "ontrack.ai.openaiCompatible.baseUrl is required" "${OPENAI[@]}" --set ontrack.ai.openaiCompatible.baseUrl=
+
+test_case "A disabled AI assistant is not checked"
+render_ok --set ontrack.ai.provider=bedrock
+
+AI_ES='select(.kind == "ExternalSecret" and (.metadata.name | test("-ontrack-ai-")))'
+
+test_case "No ExternalSecret for the AI assistant by default, nor when it is disabled"
+if render_ok --set ontrack.ai.anthropic.apiKey.existingSecret=yontrack-ai --set ontrack.ai.anthropic.apiKey.external.enabled=true; then
+    assert_equals "AI ExternalSecrets" "$(manifests "$AI_ES | .metadata.name")" ""
+fi
+
+test_case "The API key of the Anthropic API can be created by an ExternalSecret"
+if render_ok "${AI[@]}" --set ontrack.ai.anthropic.apiKey.external.enabled=true; then
+    assert_equals "API key env" "$(ontrack_env '_ANTHROPIC_API_KEY$')" "ONTRACK_CONFIG_EXTENSION_AI_ANTHROPIC_API_KEY=yontrack-ai:api-key"
+    assert_equals "AI ExternalSecrets" "$(manifests "$AI_ES | .metadata.name")" "ontrack-ontrack-ai-anthropic-api-key-external-secret"
+    assert_json "$(manifests_json "$AI_ES | .spec")" '.' \
+        '{"refreshInterval":"6h","secretStoreRef":{"name":"vault-backend","kind":"ClusterSecretStore"},"target":{"name":"yontrack-ai"},"data":[{"secretKey":"api-key","remoteRef":{"key":"ontrack/ai","property":"api-key","conversionStrategy":"Default","decodingStrategy":"None","metadataPolicy":"None"}}]}'
+fi
+
+test_case "The store of the ExternalSecret of an AI credential can be changed"
+if render_ok "${AI[@]}" --set ontrack.ai.anthropic.apiKey.existingSecretKey=key --set ontrack.ai.anthropic.apiKey.external.enabled=true \
+    --set ontrack.ai.anthropic.apiKey.external.refreshInterval=1h --set ontrack.ai.anthropic.apiKey.external.store.name=aws \
+    --set ontrack.ai.anthropic.apiKey.external.store.kind=SecretStore --set ontrack.ai.anthropic.apiKey.external.store.path=prod/anthropic \
+    --set ontrack.ai.anthropic.apiKey.external.store.key=apiKey; then
+    assert_json "$(manifests_json "$AI_ES | .spec")" '.' \
+        '{"refreshInterval":"1h","secretStoreRef":{"name":"aws","kind":"SecretStore"},"target":{"name":"yontrack-ai"},"data":[{"secretKey":"key","remoteRef":{"key":"prod/anthropic","property":"apiKey","conversionStrategy":"Default","decodingStrategy":"None","metadataPolicy":"None"}}]}'
+fi
+
+test_case "The client secret of Entra ID can be created by an ExternalSecret, and the unused API key gets none"
+if render_ok "${ENTRA[@]}" --set ontrack.ai.anthropic.foundry.entraId.clientSecret.existingSecret=yontrack-entra \
+    --set ontrack.ai.anthropic.foundry.entraId.clientSecret.external.enabled=true \
+    --set ontrack.ai.anthropic.apiKey.existingSecret=yontrack-ai --set ontrack.ai.anthropic.apiKey.external.enabled=true; then
+    assert_equals "AI ExternalSecrets" "$(manifests "$AI_ES | .metadata.name")" "ontrack-ontrack-ai-foundry-client-secret-external-secret"
+    assert_json "$(manifests_json "$AI_ES | .spec | [.target.name, .data[0].secretKey, .data[0].remoteRef.property]")" '.' '["yontrack-entra","client-secret","client-secret"]'
+fi
+
+test_case "No ExternalSecret for Entra ID with a workload identity"
+if render_ok "${ENTRA[@]}" --set ontrack.ai.anthropic.foundry.entraId.workloadIdentity.enabled=true \
+    --set ontrack.ai.anthropic.foundry.entraId.clientSecret.external.enabled=true; then
+    assert_equals "AI ExternalSecrets" "$(manifests "$AI_ES | .metadata.name")" ""
+fi
+
+test_case "The key of an OpenAI-compatible provider can be created by an ExternalSecret"
+if render_ok "${OPENAI[@]}" --set ontrack.ai.openaiCompatible.apiKey.existingSecret=yontrack-openai \
+    --set ontrack.ai.openaiCompatible.apiKey.external.enabled=true; then
+    assert_equals "AI ExternalSecrets" "$(manifests "$AI_ES | .metadata.name")" "ontrack-ontrack-ai-openai-compatible-api-key-external-secret"
+    assert_equals "API key env" "$(ontrack_env '_OPENAI_COMPATIBLE_API_KEY$')" "ONTRACK_CONFIG_EXTENSION_AI_OPENAI_COMPATIBLE_API_KEY=yontrack-openai:api-key"
+fi
+
+test_case "The ExternalSecret of an AI credential needs the name of the Secret"
+render_fails_with "ontrack.ai.openaiCompatible.apiKey.existingSecret is required when ontrack.ai.openaiCompatible.apiKey.external.enabled is true" \
+    "${OPENAI[@]}" --set ontrack.ai.openaiCompatible.apiKey.external.enabled=true
+
+test_case "The schema refuses an API key given as a plain value"
+render_fails_with "apiKey" "${AI[@]}" --set ontrack.ai.anthropic.apiKey=sk-plain
+
+test_case "The schema refuses an unknown provider kind"
+render_fails_with "provider" --set ontrack.ai.provider=gemini
+
+test_case "The schema refuses an unknown value of the AI assistant"
+render_fails_with "dailyBudget" --set ontrack.ai.caps.dailyBudget=10
+
+test_case "The schema refuses a cap which is not a positive integer"
+render_fails_with "maxTurnsPerSession" --set ontrack.ai.caps.maxTurnsPerSession=0
+
 if [ $FAILED -eq 1 ]; then
     echo "Some template tests failed."
     exit 1

@@ -1,4 +1,14 @@
 {{/*
+Names of the variables set in ontrack.env or ontrack.envMap, as a JSON array: the chart does not write those it would
+otherwise set (#167, #215)
+*/}}
+{{- define "ontrack.backend.userEnv" -}}
+{{- $userEnv := keys (.Values.ontrack.envMap | default dict) }}
+{{- range .Values.ontrack.env }}{{ $userEnv = append $userEnv .name }}{{ end }}
+{{- toJson $userEnv }}
+{{- end }}
+
+{{/*
 Volume mounts of the Yontrack backend container, shared by the Deployment and the contract migrations Job
 */}}
 {{- define "ontrack.backend.volumeMounts" -}}
@@ -39,9 +49,7 @@ Volume mounts of the Yontrack backend container, shared by the Deployment and th
 Environment of the Yontrack backend container, shared by the Deployment and the contract migrations Job
 */}}
 {{- define "ontrack.backend.env" -}}
-{{- /* Variables set in ontrack.env or ontrack.envMap: the chart does not write those it would otherwise set (#167, #215) */}}
-{{- $userEnv := keys (.Values.ontrack.envMap | default dict) }}
-{{- range .Values.ontrack.env }}{{ $userEnv = append $userEnv .name }}{{ end -}}
+{{- $userEnv := include "ontrack.backend.userEnv" . | fromJsonArray -}}
 ########################################
 # General configuration
 ########################################
