@@ -38,6 +38,9 @@ spec:
       {{- end }}
       labels:
         {{- include "ontrack.selectorLabels" . | nindent 8 }}
+        {{- with include "ontrack.ai.podLabels" . }}
+        {{- . | nindent 8 }}
+        {{- end }}
     spec:
       serviceAccountName: {{ include "ontrack.serviceAccountName" . }}
       # Token only needed by the Kubernetes post-processing of auto-versioning, which calls the Kubernetes API
@@ -61,6 +64,9 @@ spec:
             {{- include "ontrack.backend.volumeMounts" . | nindent 12 }}
           env:
             {{- include "ontrack.backend.env" . | nindent 12 }}
+            {{- with include "ontrack.ai.env" . }}
+            {{- . | nindent 12 }}
+            {{- end }}
           envFrom:
             {{- include "ontrack.backend.envFrom" . | nindent 12 }}
           ports:

@@ -1,6 +1,6 @@
 # yontrack-chart
 
-![Version: 6.4.0](https://img.shields.io/badge/Version-6.4.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 6.0.8](https://img.shields.io/badge/AppVersion-6.0.8-informational?style=flat-square)
+![Version: 6.4.0](https://img.shields.io/badge/Version-6.4.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 6.0.10](https://img.shields.io/badge/AppVersion-6.0.10-informational?style=flat-square)
 
 A Helm chart for Kubernetes
 
@@ -283,6 +283,41 @@ A Helm chart for Kubernetes
 | networkPolicy.enabled | bool | `false` | Rendering a NetworkPolicy for the bundled Postgres and one for the bundled RabbitMQ: they then only accept connections on their port (5432, 5672), from the pods of the namespace and from `networkPolicy.from` |
 | networkPolicy.from | list | `[]` | Other sources allowed to connect to the bundled Postgres & RabbitMQ (`NetworkPolicyPeer` list), for example `namespaceSelector`s |
 | nodeSelector | object | `{}` | Node selectors for the Yontrack resources |
+| ontrack.ai.anthropic.apiKey.existingSecret | string | `""` | Name of the existing Secret holding the API key |
+| ontrack.ai.anthropic.apiKey.existingSecretKey | string | `"api-key"` | Key of the API key in the Secret |
+| ontrack.ai.anthropic.baseUrl | string | `""` | Base URL of the API. When empty: `https://api.anthropic.com` for the Anthropic API; for Foundry, set either this (the `/anthropic` endpoint of the resource) or `foundry.resource`. |
+| ontrack.ai.anthropic.foundry.authentication | string | `"API_KEY"` | `API_KEY` (the key of `anthropic.apiKey`) or `ENTRA_ID` (a token from Microsoft Entra ID) |
+| ontrack.ai.anthropic.foundry.entraId.authorityHost | string | `""` | Authority host, for the sovereign clouds. Left to the backend default (`https://login.microsoftonline.com`) when empty. |
+| ontrack.ai.anthropic.foundry.entraId.clientId | string | `""` | Client ID of the application, or of the workload identity (required) |
+| ontrack.ai.anthropic.foundry.entraId.clientSecret.existingSecret | string | `""` | Name of the existing Secret holding the client secret |
+| ontrack.ai.anthropic.foundry.entraId.clientSecret.existingSecretKey | string | `"client-secret"` | Key of the client secret in the Secret |
+| ontrack.ai.anthropic.foundry.entraId.tenantId | string | `""` | ID of the Entra ID tenant (required) |
+| ontrack.ai.anthropic.foundry.entraId.workloadIdentity.enabled | bool | `false` | Uses the workload identity: adds the `azure.workload.identity/use: "true"` label to the backend pod, and reads the federated token file the AKS webhook mounts |
+| ontrack.ai.anthropic.foundry.entraId.workloadIdentity.federatedTokenFile | string | `"/var/run/secrets/azure/tokens/azure-identity-token"` | Path of the federated token file (the `AZURE_FEDERATED_TOKEN_FILE` of the AKS webhook) |
+| ontrack.ai.anthropic.foundry.resource | string | `""` | Name of the Foundry resource, giving `https://<resource>.services.ai.azure.com/anthropic`. Exactly one of `resource` and `anthropic.baseUrl` must be set. The models are the names of the deployments. |
+| ontrack.ai.anthropic.maxTokens | string | `nil` | Maximum number of tokens of one reply. Left to the backend default (4096) when null. |
+| ontrack.ai.anthropic.variant | string | `"ANTHROPIC"` | `ANTHROPIC` for the Anthropic API, `FOUNDRY` for Claude on Microsoft Foundry |
+| ontrack.ai.bedrock.endpoint | string | `""` | Endpoint of the Bedrock runtime, instead of the one of the region (a VPC endpoint, for example) |
+| ontrack.ai.bedrock.maxTokens | string | `nil` | Maximum number of tokens of one reply. Left to the backend default (4096) when null. |
+| ontrack.ai.bedrock.region | string | `""` | AWS region of Bedrock, for example `eu-west-1` (required) |
+| ontrack.ai.caps.dailyTokenBudget | string | `nil` | Daily budget of tokens of each user, renewed at midnight UTC (backend default: 2000000) |
+| ontrack.ai.caps.maxMessageLength | string | `nil` | Maximum length, in characters, of a message of a user (backend default: 4000) |
+| ontrack.ai.caps.maxReplyLength | string | `nil` | Maximum length, in characters, of the text of a reply of the model (backend default: 4000) |
+| ontrack.ai.caps.maxTokensPerTurn | string | `nil` | Maximum number of tokens, input and output, in one turn (backend default: 500000) |
+| ontrack.ai.caps.maxToolCallsPerTurn | string | `nil` | Maximum number of tool calls in one turn (backend default: 25) |
+| ontrack.ai.caps.maxTurnsPerSession | string | `nil` | Maximum number of turns of one session (backend default: 50) |
+| ontrack.ai.caps.toolResultMaxSize | string | `nil` | Maximum size, in characters, of the result of one tool call (backend default: 20000) |
+| ontrack.ai.defaultModel | string | `""` | Model used when the user does not choose one. Must be one of `models`; required when `models` lists several. |
+| ontrack.ai.enabled | bool | `false` | Enables the AI assistant. When `false` (the default), nothing about the assistant is rendered. |
+| ontrack.ai.maxRetries | string | `nil` | Retries of a failed call to the model. Left to the backend default (2) when null. |
+| ontrack.ai.models | list | `[]` | Models a user may choose from. Required when enabled. |
+| ontrack.ai.openaiCompatible.apiKey.existingSecret | string | `""` | Name of the existing Secret holding the API key |
+| ontrack.ai.openaiCompatible.apiKey.existingSecretKey | string | `"api-key"` | Key of the API key in the Secret |
+| ontrack.ai.openaiCompatible.baseUrl | string | `""` | Base URL of the Chat Completions API, for example `https://api.openai.com/v1` (required) |
+| ontrack.ai.provider | string | `""` | Kind of the model provider: `anthropic` (the Anthropic API, or Claude on Microsoft Foundry), `bedrock` (Amazon Bedrock) or `openai-compatible` (any Chat Completions API). Required when enabled. |
+| ontrack.ai.sessionRetention | string | `nil` | Inactive sessions are deleted after this number of days. Left to the backend default (30) when null. |
+| ontrack.ai.timeout | string | `nil` | Timeout of one call to the model, in seconds. Left to the backend default (120) when null. |
+| ontrack.ai.turnTimeout | string | `nil` | A turn waiting this number of minutes with no replica processing it is ended. Left to the backend default (10) when null. |
 | ontrack.application_yaml | string | `""` | Application configuration file as a YAML content |
 | ontrack.casc | object | `{"directory":"/var/ontrack/casc","enabled":true,"externalSecrets":{"enabled":false,"refreshInterval":"6h","secretKeys":[],"secretName":"ontrack-casc-secrets","store":{"kind":"ClusterSecretStore","name":"vault-backend"}},"map":"","mapValues":{"mapEntryName":"casc.yaml"},"reloading":{"cron":"","enabled":false},"secret":"","secrets":{"directory":"/var/ontrack/casc/mapping","mapping":"env","names":[]},"upload":{"enabled":false}}` | CasC configuration |
 | ontrack.casc.directory | string | `"/var/ontrack/casc"` | Path where to mount the Casc files |

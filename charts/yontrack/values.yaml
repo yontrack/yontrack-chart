@@ -355,6 +355,107 @@ ontrack:
           path: ontrack/license
           # -- Name of the property holding the license key in the store
           key: key
+  # AI assistant of Yontrack (6.1 and later): the `ontrack.config.extension.ai.*` properties of the backend.
+  # When it is enabled, Yontrack data (query results, messages, drafts) is sent to the provider.
+  # See "AI assistant" in the chart README.
+  ai:
+    # -- Enables the AI assistant. When `false` (the default), nothing about the assistant is rendered.
+    enabled: false
+    # -- Kind of the model provider: `anthropic` (the Anthropic API, or Claude on Microsoft Foundry),
+    # `bedrock` (Amazon Bedrock) or `openai-compatible` (any Chat Completions API). Required when enabled.
+    provider: ""
+    # -- Models a user may choose from. Required when enabled.
+    models: [ ]
+    # -- Model used when the user does not choose one. Must be one of `models`; required when `models` lists several.
+    defaultModel: ""
+    # -- Timeout of one call to the model, in seconds. Left to the backend default (120) when null.
+    timeout: null
+    # -- Retries of a failed call to the model. Left to the backend default (2) when null.
+    maxRetries: null
+    # Caps and limits, each left to the backend default when null
+    caps:
+      # -- Maximum number of turns of one session (backend default: 50)
+      maxTurnsPerSession: null
+      # -- Maximum number of tool calls in one turn (backend default: 25)
+      maxToolCallsPerTurn: null
+      # -- Maximum number of tokens, input and output, in one turn (backend default: 500000)
+      maxTokensPerTurn: null
+      # -- Daily budget of tokens of each user, renewed at midnight UTC (backend default: 2000000)
+      dailyTokenBudget: null
+      # -- Maximum size, in characters, of the result of one tool call (backend default: 20000)
+      toolResultMaxSize: null
+      # -- Maximum length, in characters, of a message of a user (backend default: 4000)
+      maxMessageLength: null
+      # -- Maximum length, in characters, of the text of a reply of the model (backend default: 4000)
+      maxReplyLength: null
+    # -- Inactive sessions are deleted after this number of days. Left to the backend default (30) when null.
+    sessionRetention: null
+    # -- A turn waiting this number of minutes with no replica processing it is ended. Left to the backend default (10) when null.
+    turnTimeout: null
+    # Options of the `anthropic` provider
+    anthropic:
+      # -- `ANTHROPIC` for the Anthropic API, `FOUNDRY` for Claude on Microsoft Foundry
+      variant: ANTHROPIC
+      # -- Base URL of the API. When empty: `https://api.anthropic.com` for the Anthropic API; for Foundry,
+      # set either this (the `/anthropic` endpoint of the resource) or `foundry.resource`.
+      baseUrl: ""
+      # -- Maximum number of tokens of one reply. Left to the backend default (4096) when null.
+      maxTokens: null
+      # API key, from an existing Secret. Required, but for Foundry with the `ENTRA_ID` authentication.
+      apiKey:
+        # -- Name of the existing Secret holding the API key
+        existingSecret: ""
+        # -- Key of the API key in the Secret
+        existingSecretKey: api-key
+      # Claude on Microsoft Foundry, when `variant` is `FOUNDRY`
+      foundry:
+        # -- Name of the Foundry resource, giving `https://<resource>.services.ai.azure.com/anthropic`.
+        # Exactly one of `resource` and `anthropic.baseUrl` must be set. The models are the names of the deployments.
+        resource: ""
+        # -- `API_KEY` (the key of `anthropic.apiKey`) or `ENTRA_ID` (a token from Microsoft Entra ID)
+        authentication: API_KEY
+        # Microsoft Entra ID, when `authentication` is `ENTRA_ID`
+        entraId:
+          # -- ID of the Entra ID tenant (required)
+          tenantId: ""
+          # -- Client ID of the application, or of the workload identity (required)
+          clientId: ""
+          # -- Authority host, for the sovereign clouds. Left to the backend default (`https://login.microsoftonline.com`) when empty.
+          authorityHost: ""
+          # Client secret of a service principal, from an existing Secret. Exactly one of it and `workloadIdentity.enabled`.
+          clientSecret:
+            # -- Name of the existing Secret holding the client secret
+            existingSecret: ""
+            # -- Key of the client secret in the Secret
+            existingSecretKey: client-secret
+          # AKS workload identity: no secret. The service account needs the
+          # `azure.workload.identity/client-id: <clientId>` annotation (`serviceAccount.annotations`).
+          workloadIdentity:
+            # -- Uses the workload identity: adds the `azure.workload.identity/use: "true"` label to the backend pod,
+            # and reads the federated token file the AKS webhook mounts
+            enabled: false
+            # -- Path of the federated token file (the `AZURE_FEDERATED_TOKEN_FILE` of the AKS webhook)
+            federatedTokenFile: /var/run/secrets/azure/tokens/azure-identity-token
+    # Options of the `bedrock` provider. The credentials come from the standard AWS credentials chain: the identity
+    # of the pod (EKS Pod Identity, or IRSA with the `eks.amazonaws.com/role-arn` annotation in `serviceAccount.annotations`),
+    # or `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` set from a Secret in `ontrack.env`.
+    bedrock:
+      # -- AWS region of Bedrock, for example `eu-west-1` (required)
+      region: ""
+      # -- Endpoint of the Bedrock runtime, instead of the one of the region (a VPC endpoint, for example)
+      endpoint: ""
+      # -- Maximum number of tokens of one reply. Left to the backend default (4096) when null.
+      maxTokens: null
+    # Options of the `openai-compatible` provider
+    openaiCompatible:
+      # -- Base URL of the Chat Completions API, for example `https://api.openai.com/v1` (required)
+      baseUrl: ""
+      # API key, from an existing Secret. Optional: without it, no `Authorization` header is sent (Ollama, vLLM...).
+      apiKey:
+        # -- Name of the existing Secret holding the API key
+        existingSecret: ""
+        # -- Key of the API key in the Secret
+        existingSecretKey: api-key
   # Management configuration
   management:
     metrics:

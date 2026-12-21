@@ -50,6 +50,7 @@ The main chart lives in `charts/yontrack/`. Key files:
 
 - `Chart.yaml` — chart metadata; `appVersion` is auto-updated by Yontrack's auto-versioning system via PRs
 - `values.yaml` — all configurable defaults; all values are documented inline for `helm-docs`
+- `values.schema.json` — JSON schema of the values; for now only `ontrack.ai` (closed: unknown keys fail), the rest is open
 - `templates/_helpers.tpl` — shared template helpers (naming, labels, secret generation)
 - `files/themes/` — custom Keycloak login theme (packaged as `yontrack.tar.gz`)
 - `files/partials/keycloak/` — Keycloak realm/client JSON templates
