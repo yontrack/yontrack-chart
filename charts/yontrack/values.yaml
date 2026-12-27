@@ -504,6 +504,37 @@ ontrack:
             path: ontrack/ai
             # -- Name of the property holding the API key in the store
             key: api-key
+  # MCP server of Yontrack (6.1 and later), on `/mcp`: the `ontrack.config.extension.mcp.*` properties of the backend.
+  # Independent of the AI assistant (`ontrack.ai`), it needs no model provider; it is covered by the `extension.ai`
+  # feature of the license. See "MCP server" in the chart README.
+  mcp:
+    # -- Enables the MCP server. When `false` (the default), nothing about the server is rendered.
+    enabled: false
+    # -- Origins, besides the UI URL (`ontrack.url`), from which an MCP client running in a browser may call the server,
+    # as `https://host[:port]`. A request without an `Origin` header (claude.ai, Claude Code, Cursor) is always accepted.
+    allowedOrigins: []
+    # -- Ceiling of the write modes of the MCP server: `read-only`, `confirm` or `auto`. When set, it is rendered in the
+    # CasC (`ontrack.config.settings.agent-write-modes.mcp`), and resets any change made in the settings at each startup.
+    # When null (the default), it is left to the settings of Yontrack, which start at `read-only`.
+    ceiling: null
+    # Ingress of the MCP paths (`/mcp`, `/.well-known/oauth-protected-resource`), to the backend
+    ingress:
+      # -- Rendering the MCP paths in a dedicated Ingress (same class, host, TLS & annotations as the main one, except the cert-manager ones), so that their responses are not buffered. When disabled, the main Ingress serves them, with its own annotations.
+      dedicated: true
+      # -- Annotations of the MCP Ingress, overriding the default one: `nginx.ingress.kubernetes.io/proxy-buffering: "off"`
+      annotations: {}
+    # Public OIDC client of the MCP clients, in the realm of the chart's own Keycloak
+    keycloak:
+      # -- Creating the client, when the MCP server is enabled and the chart deploys its own Keycloak
+      enabled: true
+      # -- ID of the client, to give to the MCP clients
+      clientId: yontrack-mcp
+      # -- Redirect URIs of the client: claude.ai, and Claude Code on any port (Keycloak ignores the port of a loopback
+      # redirect URI). Add `cursor://anysphere.cursor-mcp/oauth/callback` for Cursor.
+      redirectUris:
+        - https://claude.ai/api/mcp/auth_callback
+        - http://localhost/callback
+        - http://127.0.0.1/callback
   # Management configuration
   management:
     metrics:

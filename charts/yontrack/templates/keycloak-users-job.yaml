@@ -1,11 +1,17 @@
 {{- $settings := .Values.auth.keycloak.settings }}
-{{- if and (eq "keycloak" .Values.auth.kind) (not .Values.auth.keycloak.external.enabled) $settings.enabled (or $settings.groups $settings.users) }}
+{{- $mcpClient := eq (include "ontrack.mcp.keycloakClient" .) "true" }}
+{{- if and (eq "keycloak" .Values.auth.kind) (not .Values.auth.keycloak.external.enabled) (or (and $settings.enabled (or $settings.groups $settings.users)) $mcpClient) }}
 {{- include "ontrack.keycloak.validateUsers" . }}
 {{- /*
 --import-realm skips a realm which already exists: the groups & users added to the values of an
-existing installation would never show up. This job adds the missing ones to the realm through a
-partial import. Existing groups & users are left untouched.
+existing installation would never show up, nor the client of the MCP server (#224) once it is
+enabled. This job adds the missing ones to the realm through a partial import. Existing groups,
+users & clients are left untouched.
 */}}
+{{- $import := dict "ifResourceExists" "SKIP" "groups" (include "ontrack.keycloak.groups" . | fromJsonArray) "users" (include "ontrack.keycloak.users" (dict "root" . "admin" false) | fromJsonArray) }}
+{{- if $mcpClient }}
+{{- $_ := set $import "clients" (list (include "ontrack.mcp.keycloakClientJson" . | fromJson)) }}
+{{- end }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -70,7 +76,7 @@ spec:
               {{- end }}
               trap 'rm -f /tmp/import.json' EXIT
               printf '%s' "$import" > /tmp/import.json
-              echo "Adding the missing groups & users to the $KEYCLOAK_REALM realm..."
+              echo "Adding the missing groups, users & clients to the $KEYCLOAK_REALM realm..."
               kcadm create partialImport -r "$KEYCLOAK_REALM" -f /tmp/import.json -o
           env:
             - name: KEYCLOAK_URL
@@ -79,7 +85,7 @@ spec:
               value: {{ .Values.auth.keycloak.realm | quote }}
             # Partial import as JSON, itself encoded as a JSON string to be a valid YAML scalar
             - name: KEYCLOAK_IMPORT
-              value: {{ dict "ifResourceExists" "SKIP" "groups" (include "ontrack.keycloak.groups" . | fromJsonArray) "users" (include "ontrack.keycloak.users" (dict "root" . "admin" false) | fromJsonArray) | toJson | toJson }}
+              value: {{ $import | toJson | toJson }}
             {{- include "ontrack.keycloak.bootstrapAdminEnv" . | trim | nindent 12 }}
             {{- with include "ontrack.keycloak.usersPasswordEnv" . | trim }}
             {{- . | nindent 12 }}

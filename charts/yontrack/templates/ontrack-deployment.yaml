@@ -67,6 +67,9 @@ spec:
             {{- with include "ontrack.ai.env" . }}
             {{- . | nindent 12 }}
             {{- end }}
+            {{- with include "ontrack.mcp.env" . }}
+            {{- . | nindent 12 }}
+            {{- end }}
           envFrom:
             {{- include "ontrack.backend.envFrom" . | nindent 12 }}
           ports:

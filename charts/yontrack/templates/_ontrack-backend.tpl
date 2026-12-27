@@ -23,7 +23,7 @@ Volume mounts of the Yontrack backend container, shared by the Deployment and th
 - name: casc-secret
   mountPath: "{{ .Values.ontrack.casc.directory }}/secret"
 {{- end }}
-{{- if .Values.casc }}
+{{- if include "ontrack.casc.values" . }}
 - name: casc-values
   mountPath: "{{ .Values.ontrack.casc.directory }}/values"
 {{- end }}
@@ -280,7 +280,7 @@ Environment of the Yontrack backend container, shared by the Deployment and the 
 {{- if .Values.ontrack.casc.secret -}}
   {{- $locations = append $locations (printf "file://%s/secret" .Values.ontrack.casc.directory) -}}
 {{- end -}}
-{{- if .Values.casc -}}
+{{- if include "ontrack.casc.values" . -}}
   {{- $locations = append $locations (printf "file://%s/values" .Values.ontrack.casc.directory) -}}
 {{- end -}}
 {{- $locationsValue := join "," $locations }}
@@ -416,7 +416,7 @@ Volumes of the Yontrack backend pod, except its data volume, shared by the Deplo
     secretName: {{ .Values.ontrack.casc.secret | quote }}
     optional: false
 {{- end }}
-{{- if and .Values.ontrack.casc.enabled .Values.casc }}
+{{- if and .Values.ontrack.casc.enabled (include "ontrack.casc.values" .) }}
 - name: casc-values
   configMap:
     name: {{ include "ontrack.fullname" . }}-casc

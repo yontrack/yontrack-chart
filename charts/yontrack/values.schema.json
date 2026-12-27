@@ -387,6 +387,78 @@
             }
           },
           "description": "AI assistant (ontrack.config.extension.ai.*)"
+        },
+        "mcp": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Enables the MCP server"
+            },
+            "allowedOrigins": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^https?://[^/]+/?$"
+              },
+              "description": "Origins, besides the UI URL, from which a browser-based MCP client may call the server, as https://host[:port]"
+            },
+            "ceiling": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "read-only",
+                "confirm",
+                "auto",
+                null
+              ],
+              "description": "Ceiling of the write modes of the MCP server, rendered in the CasC when set"
+            },
+            "ingress": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "dedicated": {
+                  "type": "boolean",
+                  "description": "Rendering the MCP paths in a dedicated Ingress"
+                },
+                "annotations": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Annotations of the MCP Ingress, overriding the default one"
+                }
+              }
+            },
+            "keycloak": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Creating the public OIDC client of the MCP clients in the chart's own Keycloak"
+                },
+                "clientId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "ID of the client"
+                },
+                "redirectUris": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": "Redirect URIs of the client"
+                }
+              }
+            }
+          }
         }
       }
     }

@@ -1,0 +1,37 @@
+{{- /*
+Paths of the MCP server (#224), in their own Ingress (same class, host & TLS as the main one) so that their responses
+are not buffered, the 2025 transport of MCP being able to answer with server-sent events: no long read timeout is
+needed, nothing waiting on the server (approval in the client is a series of requests, see ADR 0027 of Yontrack).
+Its annotations are the main ones, without the certificate issuance (done for the main Ingress only),
+then the nginx one for the buffering, then ontrack.mcp.ingress.annotations.
+When not dedicated, the main Ingress serves these paths.
+*/}}
+{{- if and .Values.ingress.enabled .Values.ontrack.mcp.enabled .Values.ontrack.mcp.ingress.dedicated -}}
+{{- $fullName := include "ontrack.fullname" . -}}
+{{- $annotations := dict }}
+{{- range $key, $value := .Values.ingress.annotations }}
+  {{- if not (or (contains "cert-manager.io/" $key) (eq $key "kubernetes.io/tls-acme")) }}
+    {{- $_ := set $annotations $key $value }}
+  {{- end }}
+{{- end }}
+{{- $_ := set $annotations "nginx.ingress.kubernetes.io/proxy-buffering" "off" }}
+{{- range $key, $value := .Values.ontrack.mcp.ingress.annotations }}
+  {{- $_ := set $annotations $key $value }}
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fullName }}-mcp
+  labels:
+    {{- include "ontrack.labels" . | nindent 4 }}
+  annotations:
+    {{- toYaml $annotations | nindent 4 }}
+spec:
+  {{- include "ontrack.ingress.classAndTls" . | trim | nindent 2 }}
+  {{- /* No path must ever target the management port, which serves unauthenticated endpoints (see scripts/test-templates.sh) */}}
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
+          {{- include "ontrack.mcp.ingressPaths" . | nindent 10 }}
+{{- end }}

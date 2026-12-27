@@ -41,6 +41,9 @@
         "email"
       ]
     }
+    {{- if eq (include "ontrack.mcp.keycloakClient" .) "true" }},
+    {{ include "ontrack.mcp.keycloakClientJson" . }}
+    {{- end }}
 ],
 "clientScopes": [
     {
