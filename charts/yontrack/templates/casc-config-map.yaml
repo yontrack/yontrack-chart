@@ -1,8 +1,9 @@
-{{- if and .Values.ontrack.casc.enabled .Values.casc -}}
+{{- /* The casc value, with the ceiling of the MCP server when ontrack.mcp.ceiling is set */}}
+{{- if and .Values.ontrack.casc.enabled (include "ontrack.casc.values" .) -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "ontrack.fullname" . }}-casc
 data:
-  casc.yaml: |-{{ .Values.casc | toYaml | nindent 4 }}
+  casc.yaml: |-{{ include "ontrack.casc.values" . | nindent 4 }}
 {{- end -}}

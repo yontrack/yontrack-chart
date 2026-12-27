@@ -47,6 +47,9 @@ spec:
                 name: {{ $fullName }}
                 port:
                   number: {{ .Values.service.port }}
+          {{- if and .Values.ontrack.mcp.enabled (not .Values.ontrack.mcp.ingress.dedicated) }}
+          {{- include "ontrack.mcp.ingressPaths" . | nindent 10 }}
+          {{- end }}
           # Audit trail REST API (evidence upload/download, exports, keys) - only this prefix, not /rest as a whole
           - path: "/rest/extension/audit-trail"
             pathType: Prefix

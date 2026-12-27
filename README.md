@@ -30,6 +30,11 @@ This Helm chart is compatible with Helm 3 and allows the installation of Yontrac
     * [Okta](#okta)
 * [Using a managed database](#using-a-managed-database)
 * [Exporting metrics to Elasticsearch](#exporting-metrics-to-elasticsearch)
+* [MCP server](#mcp-server)
+  * [MCP Ingress](#mcp-ingress)
+  * [Write modes](#write-modes)
+  * [Connecting the MCP clients](#connecting-the-mcp-clients)
+  * [OIDC client of the MCP clients](#oidc-client-of-the-mcp-clients)
 * [Audit trail evidence storage](#audit-trail-evidence-storage)
   * [External S3-compatible storage](#external-s3-compatible-storage)
   * [Bundled MinIO-compatible storage](#bundled-minio-compatible-storage)
@@ -203,6 +208,7 @@ The following URLs are available:
 * `<host>/hook` - incoming hooks
 * `<host>/rest/extension/audit-trail` - the audit trail REST API (evidence upload & download, build exports, public keys), used by CI pipelines, the CLI and the KDSL
 * `<host>/keycloak` - if the default Keycloak setup is enabled, access to the admin console of Keycloak
+* `<host>/mcp` - if the [MCP server](#mcp-server) is enabled, the MCP server of Yontrack (with its OAuth discovery metadata under `<host>/.well-known/oauth-protected-resource`)
 
 > The Yontrack management port (8800) serves unauthenticated endpoints and is never routed.
 > The Service exposing it must be of type `ClusterIP`: to expose the Yontrack service with another type,
@@ -868,6 +874,146 @@ ontrack:
         existingSecret: yontrack-ai
         existingSecretKey: api-key
 ```
+
+# MCP server
+
+Yontrack 6.1 and later serve the [Model Context Protocol](https://modelcontextprotocol.io) (MCP)
+themselves, on `POST /mcp`: an MCP client - claude.ai, Claude Code, Cursor, any agent - reads
+Yontrack **as the user who connects**, with that user's rights. It is **disabled by default**: with
+`ontrack.mcp.enabled: false`, the chart renders nothing about it.
+
+```yaml
+ontrack:
+  mcp:
+    enabled: true
+```
+
+* The server calls no model: it is independent of the [AI assistant](#ai-assistant), which can stay
+  disabled, and needs no `ontrack.ai.provider` nor `ontrack.ai.models`.
+* It is covered by the `extension.ai` feature of the [license](#license-key): without it, Yontrack
+  answers as if the server were not enabled (`404`).
+* Using it needs the `McpUse` function: the administrators, and the accounts and groups given the
+  `AI_ASSISTANT_USER` role.
+* It needs Yontrack 6.1: with 6.0.x, the property is ignored.
+
+`ontrack.mcp.enabled` sets `ontrack.config.extension.mcp.enabled` on the backend, and routes to the
+backend the paths which the UI would otherwise receive:
+
+| Path                                         | What                                           |
+|----------------------------------------------|------------------------------------------------|
+| `/mcp`                                       | The MCP server (Streamable HTTP transport)     |
+| `/.well-known/oauth-protected-resource`      | Its OAuth discovery metadata (RFC 9728)        |
+| `/.well-known/oauth-protected-resource/mcp`  | The same, for the clients which add the path   |
+
+See the [MCP server](https://github.com/yontrack/yontrack/blob/main/ontrack-docs/docs/content/mcp/index.md)
+in the documentation of Yontrack for the tools, the permissions and the protocol versions.
+
+## MCP Ingress
+
+The MCP paths are rendered in a dedicated `<release>-mcp` Ingress, with the same class, host, TLS
+and `ingress.annotations` as the main one, except the cert-manager ones (as for the
+[upload Ingress](#evidence-upload-size)). On top of them, it gets
+`nginx.ingress.kubernetes.io/proxy-buffering: "off"`: on the 2025 versions of the protocol, the server
+may answer a request with server-sent events, which must not be held by nginx. No long read timeout
+is needed: nothing waits on the server, the approval of a write in the client being a series of
+short requests.
+
+`ontrack.mcp.ingress.annotations` are applied last and override any of them. Set the equivalent
+annotations of other controllers the same way (Traefik does not buffer responses by default). For
+controllers creating one load balancer per Ingress, set `ontrack.mcp.ingress.dedicated: false`: the
+main Ingress then serves the MCP paths, with its own annotations.
+
+The MCP server checks the `Origin` header of the requests, against DNS rebinding: a request without
+one (claude.ai, Claude Code, Cursor, an SDK) is accepted, and a request with one only when it is
+the UI URL (`ontrack.url`) or one of `ontrack.mcp.allowedOrigins` - to add only for an MCP client
+running in a browser, as `https://host[:port]`:
+
+```yaml
+ontrack:
+  mcp:
+    allowedOrigins:
+      - https://inspector.example.com
+```
+
+## Write modes
+
+The server is read-only by default. Agents may also write, under a write mode each user chooses
+(`read-only`, `confirm` - each write waits for an approval - or `auto`), within a **ceiling** set by
+the administrators in the settings of Yontrack. `ontrack.mcp.ceiling` sets it through the
+[CasC](#configuration-as-code-casc), as `ontrack.config.settings.agent-write-modes.mcp`:
+
+```yaml
+ontrack:
+  mcp:
+    enabled: true
+    ceiling: confirm
+```
+
+* When null (the default), the ceiling is left to the settings of Yontrack, which start at
+  `read-only`, and which the administrators change in the UI.
+* When set, the CasC applies it at each startup (and at each reload of the CasC), resetting any
+  change made in the UI.
+* It needs `ontrack.casc.enabled` (the default), and cannot be set in the `casc` value as well.
+
+See [Write modes](https://github.com/yontrack/yontrack/blob/main/ontrack-docs/docs/content/mcp/write-modes.md)
+in the documentation of Yontrack.
+
+## Connecting the MCP clients
+
+An MCP client connects to `https://<host>/mcp`, with either:
+
+* **OAuth** - the client discovers the identity provider from the server, signs the user in and
+  sends the user's access token. It needs an OIDC client of its own at the identity provider (below);
+* **a Yontrack token**, in the `X-Ontrack-Token` header.
+
+For example, with Claude Code and the client of the chart's Keycloak:
+
+```bash
+claude mcp add --transport http yontrack https://<host>/mcp --client-id yontrack-mcp
+```
+
+[Connecting a client](https://github.com/yontrack/yontrack/blob/main/ontrack-docs/docs/content/mcp/clients.md)
+in the documentation of Yontrack has the steps for claude.ai, Claude Code and Cursor. claude.ai
+connects from the internet: `<host>`, and the identity provider, must be reachable from it.
+
+## OIDC client of the MCP clients
+
+When the chart deploys its own Keycloak, it creates in the realm of Yontrack a **public** OIDC
+client for the MCP clients, `yontrack-mcp` (`ontrack.mcp.keycloak.clientId`): PKCE (`S256`),
+standard flow only, refresh tokens (with `offline_access` as an optional scope), and the same
+scopes as the UI client, so that the access tokens carry the `email` of the user. Its redirect URIs
+are `ontrack.mcp.keycloak.redirectUris`, by default:
+
+| MCP client  | Redirect URI                                                           |
+|-------------|------------------------------------------------------------------------|
+| claude.ai   | `https://claude.ai/api/mcp/auth_callback`                              |
+| Claude Code | `http://localhost/callback` and `http://127.0.0.1/callback`, any port |
+
+Claude Code listens on a port which varies (or the one of `--callback-port`): Keycloak ignores the
+port of a loopback redirect URI (`localhost`, `127.0.0.1`, `[::1]`), so these two cover all of them.
+For Cursor, add `cursor://anysphere.cursor-mcp/oauth/callback`:
+
+```yaml
+ontrack:
+  mcp:
+    keycloak:
+      redirectUris:
+        - https://claude.ai/api/mcp/auth_callback
+        - http://localhost/callback
+        - http://127.0.0.1/callback
+        - cursor://anysphere.cursor-mcp/oauth/callback
+```
+
+The client is part of the realm of a new installation, and is added to an existing realm by the
+post-install/post-upgrade job `<release>-keycloak-users` (see [Keycloak database](#keycloak-database)). An existing
+client is left untouched: a later change of `redirectUris` is made in the admin console of Keycloak.
+Set `ontrack.mcp.keycloak.enabled: false` not to create it.
+
+With an **external identity provider** (`auth.kind: oidc`, or an external Keycloak), the chart
+creates no client: register one at the provider - public, PKCE, authorization code and refresh
+token, with the redirect URIs above - and give its ID to the MCP clients.
+[Registering an OIDC client](https://github.com/yontrack/yontrack/blob/main/ontrack-docs/docs/content/mcp/oidc.md)
+in the documentation of Yontrack has the steps for Keycloak, Auth0 and Microsoft Entra ID.
 
 # Audit trail evidence storage
 

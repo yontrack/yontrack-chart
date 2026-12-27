@@ -1,6 +1,6 @@
 # yontrack-chart
 
-![Version: 6.5.0](https://img.shields.io/badge/Version-6.5.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 6.0.10](https://img.shields.io/badge/AppVersion-6.0.10-informational?style=flat-square)
+![Version: 6.6.0](https://img.shields.io/badge/Version-6.6.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 6.0.10](https://img.shields.io/badge/AppVersion-6.0.10-informational?style=flat-square)
 
 A Helm chart for Kubernetes
 
@@ -400,6 +400,14 @@ A Helm chart for Kubernetes
 | ontrack.extraConfig.configmaps | list | `[]` | Arbitrary config map sources |
 | ontrack.extraConfig.secrets | list | `[]` | Arbitrary secrets map sources |
 | ontrack.management.metrics.tags.application | string | `"ontrack"` | Application tag to add to all exposed metrics |
+| ontrack.mcp.allowedOrigins | list | `[]` | Origins, besides the UI URL (`ontrack.url`), from which an MCP client running in a browser may call the server, as `https://host[:port]`. A request without an `Origin` header (claude.ai, Claude Code, Cursor) is always accepted. |
+| ontrack.mcp.ceiling | string | `nil` | Ceiling of the write modes of the MCP server: `read-only`, `confirm` or `auto`. When set, it is rendered in the CasC (`ontrack.config.settings.agent-write-modes.mcp`), and resets any change made in the settings at each startup. When null (the default), it is left to the settings of Yontrack, which start at `read-only`. |
+| ontrack.mcp.enabled | bool | `false` | Enables the MCP server. When `false` (the default), nothing about the server is rendered. |
+| ontrack.mcp.ingress.annotations | object | `{}` | Annotations of the MCP Ingress, overriding the default one: `nginx.ingress.kubernetes.io/proxy-buffering: "off"` |
+| ontrack.mcp.ingress.dedicated | bool | `true` | Rendering the MCP paths in a dedicated Ingress (same class, host, TLS & annotations as the main one, except the cert-manager ones), so that their responses are not buffered. When disabled, the main Ingress serves them, with its own annotations. |
+| ontrack.mcp.keycloak.clientId | string | `"yontrack-mcp"` | ID of the client, to give to the MCP clients |
+| ontrack.mcp.keycloak.enabled | bool | `true` | Creating the client, when the MCP server is enabled and the chart deploys its own Keycloak |
+| ontrack.mcp.keycloak.redirectUris | list | `["https://claude.ai/api/mcp/auth_callback","http://localhost/callback","http://127.0.0.1/callback"]` | Redirect URIs of the client: claude.ai, and Claude Code on any port (Keycloak ignores the port of a loopback redirect URI). Add `cursor://anysphere.cursor-mcp/oauth/callback` for Cursor. |
 | ontrack.persistence.accessMode | string | `"ReadWriteOnce"` | PVC access mode |
 | ontrack.persistence.annotations | object | `{}` | Set annotations on pvc |
 | ontrack.persistence.enabled | bool | `true` | Enabling the persistent storage (ignored when `ontrack.zeroDowntimeUpgrades` is `true`) |
