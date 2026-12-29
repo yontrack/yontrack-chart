@@ -2,6 +2,7 @@
 {{- include "ontrack.middleware.validate" . }}
 {{- include "ontrack.upgrades.validate" . }}
 {{- include "ontrack.database.validate" . }}
+{{- include "ontrack.mcp.validate" . }}
 {{- $zdu := .Values.ontrack.zeroDowntimeUpgrades }}
 {{- $useEmptyDir := and $zdu (not .Values.ontrack.persistence.ephemeral.enabled) }}
 apiVersion: apps/v1

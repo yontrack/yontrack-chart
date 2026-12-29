@@ -12,6 +12,16 @@ ontrack.envMap are not written.
 {{- with $mcp.allowedOrigins }}
 {{- $vars = append $vars (list "ALLOWED_ORIGINS" (join "," .)) }}
 {{- end }}
+{{- /* Authorization server of the MCP clients (#226): only the settings which are set, Yontrack has the defaults */}}
+{{- $oauth := $mcp.oauth | default dict }}
+{{- range list (list "ACCESS_TOKEN_VALIDITY" $oauth.accessTokenValidity) (list "REFRESH_TOKEN_VALIDITY" $oauth.refreshTokenValidity) (list "CODE_VALIDITY" $oauth.codeValidity) (list "CIMD_ENABLED" (dig "cimd" "enabled" nil $oauth)) (list "DCR_ENABLED" (dig "dcr" "enabled" nil $oauth)) (list "DCR_UNUSED_RETENTION" (dig "dcr" "unusedRetention" nil $oauth)) }}
+{{- if not (kindIs "invalid" (index . 1)) }}
+{{- $vars = append $vars (list (printf "OAUTH_%s" (index . 0)) (toString (index . 1))) }}
+{{- end }}
+{{- end }}
+{{- with $oauth.allowedRedirectHosts }}
+{{- $vars = append $vars (list "OAUTH_ALLOWED_REDIRECT_HOSTS" (join "," .)) }}
+{{- end }}
 {{- $userEnv := include "ontrack.backend.userEnv" . | fromJsonArray }}
 {{- range $vars }}
 {{- $name := printf "ONTRACK_CONFIG_EXTENSION_MCP_%s" (index . 0) }}
@@ -38,6 +48,17 @@ Ingress paths of the MCP server, to the backend: in the MCP Ingress, or in the m
         number: {{ .Values.service.port }}
 # OAuth discovery metadata of the MCP server (RFC 9728)
 {{- range list "/.well-known/oauth-protected-resource" "/.well-known/oauth-protected-resource/mcp" }}
+- path: {{ . | quote }}
+  pathType: Exact
+  backend:
+    service:
+      name: {{ $fullName }}
+      port:
+        number: {{ $.Values.service.port }}
+{{- end }}
+# Yontrack as the OAuth authorization server of the MCP clients (#226): its metadata (RFC 8414), the registration of
+# the clients (RFC 7591), the tokens and their revocation. The sign-in & consent page, /oauth/authorize, is the UI's.
+{{- range list "/.well-known/oauth-authorization-server" "/oauth/register" "/oauth/token" "/oauth/revoke" }}
 - path: {{ . | quote }}
   pathType: Exact
   backend:
@@ -83,41 +104,10 @@ CasC of the `casc` value, with the ceiling of the MCP server when it is set, as 
 {{- end }}
 
 {{/*
-"true" when the public OIDC client of the MCP clients is created in the realm of the chart's own Keycloak
+Values of the MCP server removed from the chart, failing the render with what to do instead
 */}}
-{{- define "ontrack.mcp.keycloakClient" -}}
-{{- $mcp := .Values.ontrack.mcp }}
-{{- $keycloak := .Values.auth.keycloak }}
-{{- and $mcp.enabled $mcp.keycloak.enabled (eq "keycloak" .Values.auth.kind) (not $keycloak.external.enabled) (or $keycloak.settings.enabled $keycloak.ldap.enabled) -}}
+{{- define "ontrack.mcp.validate" -}}
+{{- if hasKey .Values.ontrack.mcp "keycloak" }}
+{{- fail "ontrack.mcp.keycloak is removed (chart 6.7.0): Yontrack 6.1 is the OAuth authorization server of its MCP clients, which need no OIDC client at the identity provider any longer. Remove ontrack.mcp.keycloak from the values, and the yontrack-mcp client from the realm (see \"Upgrading to 6.7\" in the README of the chart)." }}
 {{- end }}
-
-{{/*
-Public OIDC client of the MCP clients, as JSON: PKCE (S256), standard flow only, refresh tokens (with offline_access as
-an optional scope, which claude.ai asks for), and the same default scopes as the client of the UI (the email claim)
-*/}}
-{{- define "ontrack.mcp.keycloakClientJson" -}}
-{{- $client := .Values.ontrack.mcp.keycloak }}
-{{- if not $client.clientId }}
-{{- fail "ontrack.mcp.keycloak.clientId is required when ontrack.mcp.keycloak.enabled is true." }}
-{{- end }}
-{{- if not $client.redirectUris }}
-{{- fail "ontrack.mcp.keycloak.redirectUris must not be empty when ontrack.mcp.keycloak.enabled is true." }}
-{{- end }}
-{{- toJson (dict
-    "clientId" $client.clientId
-    "name" "Yontrack MCP"
-    "description" "MCP clients of Yontrack (claude.ai, Claude Code, Cursor...)"
-    "enabled" true
-    "protocol" "openid-connect"
-    "publicClient" true
-    "standardFlowEnabled" true
-    "implicitFlowEnabled" false
-    "directAccessGrantsEnabled" false
-    "serviceAccountsEnabled" false
-    "authorizationServicesEnabled" false
-    "redirectUris" $client.redirectUris
-    "webOrigins" (list "+")
-    "attributes" (dict "pkce.code.challenge.method" "S256")
-    "defaultClientScopes" (list "web-origins" "acr" "roles" "profile" "groups" "basic" "email")
-    "optionalClientScopes" (list "offline_access")) }}
 {{- end }}

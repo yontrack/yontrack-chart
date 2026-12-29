@@ -1788,16 +1788,6 @@ MCP_INGRESS=ontrack-yontrack-chart-mcp
 CASC_MAP='select(.kind == "ConfigMap" and .metadata.name == "ontrack-yontrack-chart-casc") | .data["casc.yaml"]'
 USERS_JOB='select(.kind == "Job" and (.metadata.name | test("-keycloak-users$")))'
 
-# MCP client of the realm, as compact JSON
-mcp_client() {
-    jq -c '.clients[] | select(.clientId == "yontrack-mcp")' <<< "$(realm)"
-}
-
-# Partial import of the Keycloak users job
-users_import() {
-    manifests "$USERS_JOB | .spec.template.spec.containers[0].env[] | select(.name == \"KEYCLOAK_IMPORT\") | .value"
-}
-
 test_case "Nothing about the MCP server by default"
 if render_ok; then
     assert_equals "MCP env" "$(ontrack_env '^ONTRACK_CONFIG_EXTENSION_MCP_')" ""
@@ -1819,7 +1809,11 @@ if render_ok "${MCP[@]}"; then
     assert_equals "MCP paths" "$(ingress_paths "$MCP_INGRESS")" \
         "/mcp Exact ontrack-yontrack-chart:8080
 /.well-known/oauth-protected-resource Exact ontrack-yontrack-chart:8080
-/.well-known/oauth-protected-resource/mcp Exact ontrack-yontrack-chart:8080"
+/.well-known/oauth-protected-resource/mcp Exact ontrack-yontrack-chart:8080
+/.well-known/oauth-authorization-server Exact ontrack-yontrack-chart:8080
+/oauth/register Exact ontrack-yontrack-chart:8080
+/oauth/token Exact ontrack-yontrack-chart:8080
+/oauth/revoke Exact ontrack-yontrack-chart:8080"
     assert_equals "MCP annotations" "$(manifests "$(ingress_named "$MCP_INGRESS") | .metadata.annotations | to_entries | map(.key + \"=\" + .value) | join(\" \")")" \
         "nginx.ingress.kubernetes.io/proxy-buffering=off"
     assert_equals "main paths" "$(ingress_paths ontrack-yontrack-chart | cut -d' ' -f1 | tr '\n' ' ')" \
@@ -1843,7 +1837,7 @@ test_case "The MCP Ingress can be disabled, the MCP paths being then served by t
 if render_ok "${MCP[@]}" --set ontrack.mcp.ingress.dedicated=false; then
     assert_equals "Ingresses" "$(manifests '[select(.kind == "Ingress") | .metadata.name] | join(" ")')" "ontrack-yontrack-chart-uploads ontrack-yontrack-chart"
     assert_equals "main paths" "$(ingress_paths ontrack-yontrack-chart | tr '\n' ',')" \
-        "/keycloak Prefix ontrack-yontrack-chart-keycloak:8080,/graphql Prefix ontrack-yontrack-chart:8080,/hook Prefix ontrack-yontrack-chart:8080,/mcp Exact ontrack-yontrack-chart:8080,/.well-known/oauth-protected-resource Exact ontrack-yontrack-chart:8080,/.well-known/oauth-protected-resource/mcp Exact ontrack-yontrack-chart:8080,/rest/extension/audit-trail Prefix ontrack-yontrack-chart:8080,/ Prefix ontrack-yontrack-chart-ui:3000,"
+        "/keycloak Prefix ontrack-yontrack-chart-keycloak:8080,/graphql Prefix ontrack-yontrack-chart:8080,/hook Prefix ontrack-yontrack-chart:8080,/mcp Exact ontrack-yontrack-chart:8080,/.well-known/oauth-protected-resource Exact ontrack-yontrack-chart:8080,/.well-known/oauth-protected-resource/mcp Exact ontrack-yontrack-chart:8080,/.well-known/oauth-authorization-server Exact ontrack-yontrack-chart:8080,/oauth/register Exact ontrack-yontrack-chart:8080,/oauth/token Exact ontrack-yontrack-chart:8080,/oauth/revoke Exact ontrack-yontrack-chart:8080,/rest/extension/audit-trail Prefix ontrack-yontrack-chart:8080,/ Prefix ontrack-yontrack-chart-ui:3000,"
     assert_equals "main annotations" "$(manifests "$(ingress_named ontrack-yontrack-chart) | .metadata.annotations | to_json(0)")" "null"
 fi
 
@@ -1929,60 +1923,50 @@ render_fails_with "allowedOrigin" --set ontrack.mcp.allowedOrigin=https://inspec
 test_case "The schema refuses an allowed origin with a path"
 render_fails_with "allowedOrigins" --set 'ontrack.mcp.allowedOrigins={https://inspector.example.com/app}'
 
-test_case "The MCP client is created in the realm of the chart's Keycloak: public, PKCE, standard flow only"
+test_case "Yontrack is the authorization server of the MCP clients: no client in the realm, no users job for them (#226)"
 if render_ok "${MCP[@]}"; then
-    C=$(mcp_client)
-    assert_json "$C" '{publicClient, standardFlowEnabled, implicitFlowEnabled, directAccessGrantsEnabled, serviceAccountsEnabled}' \
-        '{"publicClient":true,"standardFlowEnabled":true,"implicitFlowEnabled":false,"directAccessGrantsEnabled":false,"serviceAccountsEnabled":false}'
-    assert_json "$C" '.attributes["pkce.code.challenge.method"]' '"S256"'
-    assert_json "$C" '.redirectUris' '["https://claude.ai/api/mcp/auth_callback","http://localhost/callback","http://127.0.0.1/callback"]'
-    assert_json "$C" '.defaultClientScopes | index("email") != null' 'true'
-    assert_json "$C" '.optionalClientScopes' '["offline_access"]'
-    assert_json "$C" 'has("secret")' 'false'
-    assert_json "$(realm)" '[.clients[].clientId]' '["yontrack-client","yontrack-mcp"]'
-fi
-
-test_case "The MCP client is added to an existing realm by the post-install/post-upgrade job"
-if render_ok "${MCP[@]}"; then
-    assert_equals "hook" "$(manifests "$USERS_JOB | .metadata.annotations[\"helm.sh/hook\"]")" "post-install,post-upgrade"
-    IMPORT=$(users_import)
-    assert_json "$IMPORT" '.ifResourceExists' '"SKIP"'
-    assert_json "$IMPORT" '[.clients[].clientId]' '["yontrack-mcp"]'
-    assert_json "$IMPORT" '.clients[0]' "$(mcp_client)"
-    assert_json "$IMPORT" '[.groups, .users]' '[[],[]]'
-fi
-
-test_case "The MCP client is added next to the declared groups and users"
-if render_ok "${MCP[@]}" -f "$USERS"; then
-    IMPORT=$(users_import)
-    assert_json "$IMPORT" '[.clients[].clientId]' '["yontrack-mcp"]'
-    assert_json "$IMPORT" '[.users[].username]' '["dast-admin","dast-reader"]'
-fi
-
-test_case "The ID and the redirect URIs of the MCP client can be changed"
-if render_ok "${MCP[@]}" --set ontrack.mcp.keycloak.clientId=agents \
-    --set 'ontrack.mcp.keycloak.redirectUris={https://claude.ai/api/mcp/auth_callback,cursor://anysphere.cursor-mcp/oauth/callback}'; then
-    assert_json "$(realm)" '.clients[1] | [.clientId, .redirectUris]' '["agents",["https://claude.ai/api/mcp/auth_callback","cursor://anysphere.cursor-mcp/oauth/callback"]]'
-fi
-
-test_case "The MCP client is in the LDAP realm"
-if render_ok "${MCP[@]}" -f "$LDAP"; then
-    assert_equals "MCP client" \
-        "$(manifests 'select(.kind == "ConfigMap" and (.metadata.name | test("-keycloak-ldap-template$"))) | .data["ontrack.json.tpl"]' | grep -c '"clientId":"yontrack-mcp"')" "1"
-fi
-
-test_case "No MCP client when disabled, nor without the chart's Keycloak"
-if render_ok "${MCP[@]}" --set ontrack.mcp.keycloak.enabled=false; then
-    assert_equals "MCP client" "$(mcp_client)" ""
+    assert_json "$(realm)" '[.clients[].clientId]' '["yontrack-client"]'
     assert_equals "users job" "$(manifests "$USERS_JOB | .metadata.name")" ""
 fi
-if render_ok "${MCP[@]}" "${OIDC[@]}"; then
-    assert_equals "MCP client" "$(manifests 'select(.kind == "ConfigMap" or .kind == "Job") | .. | select(tag == "!!str") | select(test("yontrack-mcp"))')" ""
-    assert_equals "MCP Ingress" "$(manifests "$(ingress_named "$MCP_INGRESS") | .metadata.name")" "$MCP_INGRESS"
+if render_ok "${MCP[@]}" -f "$LDAP"; then
+    assert_equals "MCP client" \
+        "$(manifests 'select(.kind == "ConfigMap" and (.metadata.name | test("-keycloak-ldap-template$"))) | .data["ontrack.json.tpl"]' | grep -c 'yontrack-mcp')" "0"
 fi
 
-test_case "The MCP client needs redirect URIs"
-render_fails_with "redirectUris" "${MCP[@]}" --set 'ontrack.mcp.keycloak.redirectUris=null'
+test_case "The OAuth paths of the MCP server are routed with an external identity provider too"
+if render_ok "${MCP[@]}" "${OIDC[@]}"; then
+    assert_equals "OAuth paths" "$(ingress_paths "$MCP_INGRESS" | grep -c -e '^/oauth/' -e '^/.well-known/oauth-authorization-server ')" "4"
+fi
+
+test_case "The authorization of the MCP clients is left to the defaults of Yontrack"
+if render_ok "${MCP[@]}"; then
+    assert_equals "OAuth env" "$(ontrack_env '^ONTRACK_CONFIG_EXTENSION_MCP_OAUTH_')" ""
+fi
+
+test_case "The settings of the authorization of the MCP clients are rendered when set"
+if render_ok "${MCP[@]}" \
+    --set ontrack.mcp.oauth.accessTokenValidity=30m \
+    --set ontrack.mcp.oauth.refreshTokenValidity=7d \
+    --set ontrack.mcp.oauth.codeValidity=30s \
+    --set ontrack.mcp.oauth.cimd.enabled=false \
+    --set ontrack.mcp.oauth.dcr.enabled=false \
+    --set ontrack.mcp.oauth.dcr.unusedRetention=12h \
+    --set 'ontrack.mcp.oauth.allowedRedirectHosts={claude.ai,localhost}'; then
+    assert_equals "OAuth env" "$(ontrack_env '^ONTRACK_CONFIG_EXTENSION_MCP_OAUTH_' | tr '\n' ' ')" \
+        "ONTRACK_CONFIG_EXTENSION_MCP_OAUTH_ACCESS_TOKEN_VALIDITY=30m ONTRACK_CONFIG_EXTENSION_MCP_OAUTH_REFRESH_TOKEN_VALIDITY=7d ONTRACK_CONFIG_EXTENSION_MCP_OAUTH_CODE_VALIDITY=30s ONTRACK_CONFIG_EXTENSION_MCP_OAUTH_CIMD_ENABLED=false ONTRACK_CONFIG_EXTENSION_MCP_OAUTH_DCR_ENABLED=false ONTRACK_CONFIG_EXTENSION_MCP_OAUTH_DCR_UNUSED_RETENTION=12h ONTRACK_CONFIG_EXTENSION_MCP_OAUTH_ALLOWED_REDIRECT_HOSTS=claude.ai,localhost "
+fi
+
+test_case "The settings of the authorization of the MCP clients are not rendered when the server is disabled"
+if render_ok --set ontrack.mcp.oauth.dcr.enabled=false; then
+    assert_equals "OAuth env" "$(ontrack_env '^ONTRACK_CONFIG_EXTENSION_MCP_')" ""
+fi
+
+test_case "The schema refuses an unknown setting of the authorization of the MCP clients"
+render_fails_with "signingKey" "${MCP[@]}" --set ontrack.mcp.oauth.signingKey=x
+
+test_case "The removed OIDC client of the MCP clients fails the render, with what to do"
+render_fails_with "ontrack.mcp.keycloak is removed" "${MCP[@]}" --set ontrack.mcp.keycloak.enabled=false
+render_fails_with "ontrack.mcp.keycloak is removed" --set ontrack.mcp.keycloak.clientId=agents
 
 if [ $FAILED -eq 1 ]; then
     echo "Some template tests failed."

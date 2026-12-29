@@ -523,18 +523,26 @@ ontrack:
       dedicated: true
       # -- Annotations of the MCP Ingress, overriding the default one: `nginx.ingress.kubernetes.io/proxy-buffering: "off"`
       annotations: {}
-    # Public OIDC client of the MCP clients, in the realm of the chart's own Keycloak
-    keycloak:
-      # -- Creating the client, when the MCP server is enabled and the chart deploys its own Keycloak
-      enabled: true
-      # -- ID of the client, to give to the MCP clients
-      clientId: yontrack-mcp
-      # -- Redirect URIs of the client: claude.ai, and Claude Code on any port (Keycloak ignores the port of a loopback
-      # redirect URI). Add `cursor://anysphere.cursor-mcp/oauth/callback` for Cursor.
-      redirectUris:
-        - https://claude.ai/api/mcp/auth_callback
-        - http://localhost/callback
-        - http://127.0.0.1/callback
+    # Yontrack as the OAuth 2.1 authorization server of the MCP clients (Yontrack 6.1): the clients identify themselves
+    # by a metadata document (CIMD) or register themselves (DCR), the users sign in as usual and approve them, and
+    # Yontrack issues the tokens of `/mcp`. Each setting left null keeps the default of Yontrack, in brackets.
+    oauth:
+      # -- Validity of an access token, as a duration (`1h`)
+      accessTokenValidity: null
+      # -- Validity of a refresh token, renewed at each refresh, as a duration (`30d`)
+      refreshTokenValidity: null
+      # -- Validity of an authorization code, single use, as a duration (`60s`)
+      codeValidity: null
+      # -- Hosts the redirect URIs of the clients may point at, as `claude.ai` or `localhost` (empty: any host)
+      allowedRedirectHosts: []
+      cimd:
+        # -- (bool) Accepting the clients identified by the URL of their metadata document, which the backend fetches (`true`)
+        enabled: null
+      dcr:
+        # -- (bool) Accepting the registration of the clients on `POST /oauth/register` (`true`)
+        enabled: null
+        # -- Time after which a registration which never completed an authorization is deleted, as a duration (`24h`)
+        unusedRetention: null
   # Management configuration
   management:
     metrics:

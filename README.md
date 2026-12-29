@@ -34,7 +34,7 @@ This Helm chart is compatible with Helm 3 and allows the installation of Yontrac
   * [MCP Ingress](#mcp-ingress)
   * [Write modes](#write-modes)
   * [Connecting the MCP clients](#connecting-the-mcp-clients)
-  * [OIDC client of the MCP clients](#oidc-client-of-the-mcp-clients)
+  * [Authorization of the MCP clients](#authorization-of-the-mcp-clients)
 * [Audit trail evidence storage](#audit-trail-evidence-storage)
   * [External S3-compatible storage](#external-s3-compatible-storage)
   * [Bundled MinIO-compatible storage](#bundled-minio-compatible-storage)
@@ -60,7 +60,9 @@ This Helm chart is compatible with Helm 3 and allows the installation of Yontrac
   * [Rollout order](#rollout-order)
 * [High availability](#high-availability)
 * [Upgrading to 6.x](#upgrading-to-6x)
+  * [Upgrading to 6.7](#upgrading-to-67)
 * [Change log](#change-log)
+  * [6.7](#67)
   * [6.1](#61)
   * [6.0](#60)
   * [1.0](#10)
@@ -904,6 +906,12 @@ backend the paths which the UI would otherwise receive:
 | `/mcp`                                       | The MCP server (Streamable HTTP transport)     |
 | `/.well-known/oauth-protected-resource`      | Its OAuth discovery metadata (RFC 9728)        |
 | `/.well-known/oauth-protected-resource/mcp`  | The same, for the clients which add the path   |
+| `/.well-known/oauth-authorization-server`    | Metadata of Yontrack as the authorization server of the MCP clients (RFC 8414) |
+| `/oauth/register`                            | Registration of the MCP clients (DCR, RFC 7591) |
+| `/oauth/token`                               | Tokens of the MCP clients                      |
+| `/oauth/revoke`                              | Their revocation (RFC 7009)                    |
+
+`/oauth/authorize`, where the users sign in and approve an MCP client, is a page of the UI, on the default route.
 
 See the [MCP server](https://github.com/yontrack/yontrack/blob/main/ontrack-docs/docs/content/mcp/index.md)
 in the documentation of Yontrack for the tools, the permissions and the protocol versions.
@@ -962,58 +970,62 @@ in the documentation of Yontrack.
 
 An MCP client connects to `https://<host>/mcp`, with either:
 
-* **OAuth** - the client discovers the identity provider from the server, signs the user in and
-  sends the user's access token. It needs an OIDC client of its own at the identity provider (below);
+* **OAuth** - Yontrack is the authorization server of its MCP clients (below): the client discovers it from the
+  server, the user signs in to Yontrack as usual and approves the client, and the client gets its tokens from Yontrack;
 * **a Yontrack token**, in the `X-Ontrack-Token` header.
 
-For example, with Claude Code and the client of the chart's Keycloak:
+For example, with Claude Code, nothing to register:
 
 ```bash
-claude mcp add --transport http yontrack https://<host>/mcp --client-id yontrack-mcp
+claude mcp add --transport http yontrack https://<host>/mcp
 ```
 
 [Connecting a client](https://github.com/yontrack/yontrack/blob/main/ontrack-docs/docs/content/mcp/clients.md)
 in the documentation of Yontrack has the steps for claude.ai, Claude Code and Cursor. claude.ai
-connects from the internet: `<host>`, and the identity provider, must be reachable from it.
+connects from the internet: `<host>` must be reachable from it.
 
-## OIDC client of the MCP clients
+## Authorization of the MCP clients
 
-When the chart deploys its own Keycloak, it creates in the realm of Yontrack a **public** OIDC
-client for the MCP clients, `yontrack-mcp` (`ontrack.mcp.keycloak.clientId`): PKCE (`S256`),
-standard flow only, refresh tokens (with `offline_access` as an optional scope), and the same
-scopes as the UI client, so that the access tokens carry the `email` of the user. Its redirect URIs
-are `ontrack.mcp.keycloak.redirectUris`, by default:
+Yontrack 6.1 is the OAuth 2.1 authorization server of its MCP clients, whatever the identity provider
+(`auth.kind`): the users keep signing in through Keycloak or the OIDC provider, and Yontrack issues the tokens of
+the MCP clients itself - opaque, stored hashed in its database, accepted by `/mcp` only. No client is registered at
+the identity provider, and there is no signing key to provide.
 
-| MCP client  | Redirect URI                                                           |
-|-------------|------------------------------------------------------------------------|
-| claude.ai   | `https://claude.ai/api/mcp/auth_callback`                              |
-| Claude Code | `http://localhost/callback` and `http://127.0.0.1/callback`, any port |
+* A client identifies itself by the URL of its metadata document (CIMD, claude.ai for example), which the backend
+  fetches: the backend needs an outbound HTTPS access to the clients' hosts.
+* Or it registers itself on `POST /oauth/register` (DCR, Claude Code and Cursor for example).
+* The users approve each client once, and revoke it from their profile; the administrators from the account
+  management.
 
-Claude Code listens on a port which varies (or the one of `--callback-port`): Keycloak ignores the
-port of a loopback redirect URI (`localhost`, `127.0.0.1`, `[::1]`), so these two cover all of them.
-For Cursor, add `cursor://anysphere.cursor-mcp/oauth/callback`:
+All the settings are optional, under `ontrack.mcp.oauth`, and rendered as `ontrack.config.extension.mcp.oauth.*` on
+the backend only when they are set:
+
+| Value                                    | Default of Yontrack | What                                                        |
+|------------------------------------------|---------------------|-------------------------------------------------------------|
+| `ontrack.mcp.oauth.accessTokenValidity`  | `1h`                | Validity of an access token                                 |
+| `ontrack.mcp.oauth.refreshTokenValidity` | `30d`               | Validity of a refresh token, renewed at each refresh        |
+| `ontrack.mcp.oauth.codeValidity`         | `60s`               | Validity of an authorization code                           |
+| `ontrack.mcp.oauth.allowedRedirectHosts` | empty: any host     | Hosts the redirect URIs of the clients may point at         |
+| `ontrack.mcp.oauth.cimd.enabled`         | `true`              | Accepting the clients identified by a metadata document     |
+| `ontrack.mcp.oauth.dcr.enabled`          | `true`              | Accepting the registration of the clients                   |
+| `ontrack.mcp.oauth.dcr.unusedRetention`  | `24h`               | Time after which an unused registration is deleted          |
+
+For example, to accept claude.ai and the local clients only:
 
 ```yaml
 ontrack:
   mcp:
-    keycloak:
-      redirectUris:
-        - https://claude.ai/api/mcp/auth_callback
-        - http://localhost/callback
-        - http://127.0.0.1/callback
-        - cursor://anysphere.cursor-mcp/oauth/callback
+    enabled: true
+    oauth:
+      allowedRedirectHosts:
+        - claude.ai
+        - localhost
+        - 127.0.0.1
 ```
 
-The client is part of the realm of a new installation, and is added to an existing realm by the
-post-install/post-upgrade job `<release>-keycloak-users` (see [Keycloak database](#keycloak-database)). An existing
-client is left untouched: a later change of `redirectUris` is made in the admin console of Keycloak.
-Set `ontrack.mcp.keycloak.enabled: false` not to create it.
-
-With an **external identity provider** (`auth.kind: oidc`, or an external Keycloak), the chart
-creates no client: register one at the provider - public, PKCE, authorization code and refresh
-token, with the redirect URIs above - and give its ID to the MCP clients.
-[Registering an OIDC client](https://github.com/yontrack/yontrack/blob/main/ontrack-docs/docs/content/mcp/oidc.md)
-in the documentation of Yontrack has the steps for Keycloak, Auth0 and Microsoft Entra ID.
+The other settings of Yontrack (`ontrack.config.extension.mcp.oauth.cimd.*` for example) are set through
+`ontrack.envMap`. See [Authorization](https://github.com/yontrack/yontrack/blob/main/ontrack-docs/docs/content/mcp/clients.md)
+in the documentation of Yontrack.
 
 # Audit trail evidence storage
 
@@ -1685,10 +1697,24 @@ replacements:
 > `global.defaultStorageClass`), set the same values under `postgresql.persistence` and `rabbitmq.persistence`.
 > Otherwise, `helm upgrade` fails with `spec: Forbidden: updates to statefulset spec for fields other than ...`.
 
+## Upgrading to 6.7
+
+Since chart 6.7.0, Yontrack is the authorization server of its MCP clients (see
+[Authorization of the MCP clients](#authorization-of-the-mcp-clients)): the chart no longer creates the
+`yontrack-mcp` OIDC client in the realm of its Keycloak.
+
+* Remove `ontrack.mcp.keycloak` from your values: the render fails while it is set.
+* The `yontrack-mcp` client stays in an existing realm, unused: delete it in the admin console of Keycloak
+  (realm of Yontrack, *Clients*, `yontrack-mcp`, *Delete*). With an external identity provider, delete the client
+  registered there for the MCP clients the same way.
+* The MCP clients connected with the former client sign in again, once: remove and add the connector again
+  (claude.ai), or `claude mcp add` again without `--client-id` (Claude Code).
+
 # Change log
 
 | Version        | Postgres | Elasticsearch | Rabbit MQ | Kubernetes | Minimal Yontrack version |
 |----------------|----------|---------------|-----------|------------|-------------------------|
+| [6.7.x](#67)   | 17       | optional (metrics only) | 4 | 1.24  | 6.0 (6.1 for the MCP server) |
 | [6.4.x](#64)   | 17       | optional (metrics only) | 4 | 1.24  | 6.0 (6.0.3 for the Kubernetes post-processing) |
 | [6.1.x](#61)   | 17       | optional (metrics only) | 4 | 1.24  | 6.0 (6.0.3 for the Kubernetes post-processing) |
 | [6.0.x](#60)   | 17       | optional (metrics only) | 4 | 1.24  | 6.0                     |
@@ -1699,6 +1725,13 @@ replacements:
 | [0.10.x](#010) | 15       | 7             | 3         | 1.24       | 4.8.1                   |
 | 0.9.x          | 15       | 7             | 3         | 1.24       | 4.7.20                  |
 | 0.8.x          | 11       | 7             | 3         | 1.24       | 4.7.13                  |
+
+## 6.7
+
+* **Breaking**: Yontrack 6.1 is the [authorization server of its MCP clients](#authorization-of-the-mcp-clients). The
+  MCP paths also route `/.well-known/oauth-authorization-server`, `/oauth/register`, `/oauth/token` and
+  `/oauth/revoke` to the backend, with the optional `ontrack.mcp.oauth.*` values. The `yontrack-mcp` client of the
+  Keycloak realm and the `ontrack.mcp.keycloak` values are removed: see [Upgrading to 6.7](#upgrading-to-67).
 
 ## 6.4
 

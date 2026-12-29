@@ -1,6 +1,6 @@
 # yontrack-chart
 
-![Version: 6.6.0](https://img.shields.io/badge/Version-6.6.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 6.0.10](https://img.shields.io/badge/AppVersion-6.0.10-informational?style=flat-square)
+![Version: 6.7.0](https://img.shields.io/badge/Version-6.7.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 6.0.10](https://img.shields.io/badge/AppVersion-6.0.10-informational?style=flat-square)
 
 A Helm chart for Kubernetes
 
@@ -405,9 +405,13 @@ A Helm chart for Kubernetes
 | ontrack.mcp.enabled | bool | `false` | Enables the MCP server. When `false` (the default), nothing about the server is rendered. |
 | ontrack.mcp.ingress.annotations | object | `{}` | Annotations of the MCP Ingress, overriding the default one: `nginx.ingress.kubernetes.io/proxy-buffering: "off"` |
 | ontrack.mcp.ingress.dedicated | bool | `true` | Rendering the MCP paths in a dedicated Ingress (same class, host, TLS & annotations as the main one, except the cert-manager ones), so that their responses are not buffered. When disabled, the main Ingress serves them, with its own annotations. |
-| ontrack.mcp.keycloak.clientId | string | `"yontrack-mcp"` | ID of the client, to give to the MCP clients |
-| ontrack.mcp.keycloak.enabled | bool | `true` | Creating the client, when the MCP server is enabled and the chart deploys its own Keycloak |
-| ontrack.mcp.keycloak.redirectUris | list | `["https://claude.ai/api/mcp/auth_callback","http://localhost/callback","http://127.0.0.1/callback"]` | Redirect URIs of the client: claude.ai, and Claude Code on any port (Keycloak ignores the port of a loopback redirect URI). Add `cursor://anysphere.cursor-mcp/oauth/callback` for Cursor. |
+| ontrack.mcp.oauth.accessTokenValidity | string | `nil` | Validity of an access token, as a duration (`1h`) |
+| ontrack.mcp.oauth.allowedRedirectHosts | list | `[]` | Hosts the redirect URIs of the clients may point at, as `claude.ai` or `localhost` (empty: any host) |
+| ontrack.mcp.oauth.cimd.enabled | bool | `nil` | Accepting the clients identified by the URL of their metadata document, which the backend fetches (`true`) |
+| ontrack.mcp.oauth.codeValidity | string | `nil` | Validity of an authorization code, single use, as a duration (`60s`) |
+| ontrack.mcp.oauth.dcr.enabled | bool | `nil` | Accepting the registration of the clients on `POST /oauth/register` (`true`) |
+| ontrack.mcp.oauth.dcr.unusedRetention | string | `nil` | Time after which a registration which never completed an authorization is deleted, as a duration (`24h`) |
+| ontrack.mcp.oauth.refreshTokenValidity | string | `nil` | Validity of a refresh token, renewed at each refresh, as a duration (`30d`) |
 | ontrack.persistence.accessMode | string | `"ReadWriteOnce"` | PVC access mode |
 | ontrack.persistence.annotations | object | `{}` | Set annotations on pvc |
 | ontrack.persistence.enabled | bool | `true` | Enabling the persistent storage (ignored when `ontrack.zeroDowntimeUpgrades` is `true`) |
