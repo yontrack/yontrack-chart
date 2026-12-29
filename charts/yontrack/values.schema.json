@@ -434,29 +434,81 @@
                 }
               }
             },
-            "keycloak": {
+            "oauth": {
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "enabled": {
-                  "type": "boolean",
-                  "description": "Creating the public OIDC client of the MCP clients in the chart's own Keycloak"
-                },
-                "clientId": {
-                  "type": "string",
+                "accessTokenValidity": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
                   "minLength": 1,
-                  "description": "ID of the client"
+                  "description": "Validity of an access token, as a duration"
                 },
-                "redirectUris": {
+                "refreshTokenValidity": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "description": "Validity of a refresh token, as a duration"
+                },
+                "codeValidity": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "description": "Validity of an authorization code, as a duration"
+                },
+                "allowedRedirectHosts": {
                   "type": "array",
-                  "minItems": 1,
                   "items": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "pattern": "^[^/:\\s]+$"
                   },
-                  "description": "Redirect URIs of the client"
+                  "description": "Hosts the redirect URIs of the clients may point at"
+                },
+                "cimd": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Accepting the clients identified by a metadata document (CIMD)"
+                    }
+                  }
+                },
+                "dcr": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Accepting the registration of the clients (DCR)"
+                    },
+                    "unusedRetention": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1,
+                      "description": "Time after which an unused registration is deleted, as a duration"
+                    }
+                  }
                 }
               }
+            },
+            "keycloak": {
+              "description": "Removed in chart 6.7.0: the render fails when it is set (Yontrack is the authorization server of the MCP clients)"
             }
           }
         }
