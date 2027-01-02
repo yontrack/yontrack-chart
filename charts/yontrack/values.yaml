@@ -996,7 +996,7 @@ auth:
         # -- Image repository
         repository: postgres
         # -- Image tag
-        tag: 17.6-bookworm
+        tag: 17.12-bookworm
         # -- Pull policy
         pullPolicy: IfNotPresent
       # -- Resources to allocate to Postgres
@@ -1099,7 +1099,7 @@ postgresql:
     # -- Repository of the image
     repository: postgres
     # -- Tag of the image. Postgres 17 on Debian 12, like the Bitnami image of the 5.x charts, so that their data is used as is.
-    tag: 17.6-bookworm
+    tag: 17.12-bookworm
     # -- Pull policy
     pullPolicy: IfNotPresent
   # Volume of the bundled database. Its claim is immutable: an existing installation keeps its size & storage class
