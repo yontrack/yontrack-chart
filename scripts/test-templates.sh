@@ -83,6 +83,14 @@ assert_equals() {
     fi
 }
 
+# Checks that a value matches an extended regular expression (anchored)
+assert_matches() {
+    local label="$1" actual="$2" pattern="$3"
+    if ! [[ "$actual" =~ ^${pattern}$ ]]; then
+        fail "$label: expected to match '$pattern', got '$actual'"
+    fi
+}
+
 USERS="$TMP/users.yaml"
 cat > "$USERS" <<'EOF'
 auth:
@@ -867,9 +875,11 @@ sorted_json() {
 test_case "No Bitnami image nor chart in the default render (#183)"
 if render_ok; then
     grep -qi bitnami "$TMP/out.yaml" && fail "bitnami found in: $(grep -i bitnami "$TMP/out.yaml" | head -3)"
-    assert_equals "Postgres image" "$(manifests "$POSTGRES_CONTAINER | .image")" "postgres:17.6-bookworm"
-    assert_equals "Keycloak Postgres image" "$(manifests "$KEYCLOAK_POSTGRES_CONTAINER | .image")" "postgres:17.6-bookworm"
-    assert_equals "RabbitMQ image" "$(manifests "$RABBITMQ_CONTAINER | .image")" "rabbitmq:4.1.3"
+    # The official images, on the major (and, for Postgres, the OS) of the Bitnami ones: their data is reused.
+    # Minors and patches are left free, for the image updates of Dependabot
+    assert_matches "Postgres image" "$(manifests "$POSTGRES_CONTAINER | .image")" 'postgres:17\.[0-9]+-bookworm'
+    assert_matches "Keycloak Postgres image" "$(manifests "$KEYCLOAK_POSTGRES_CONTAINER | .image")" 'postgres:17\.[0-9]+-bookworm'
+    assert_matches "RabbitMQ image" "$(manifests "$RABBITMQ_CONTAINER | .image")" 'rabbitmq:4\.[0-9]+\.[0-9]+'
 fi
 
 # Immutable fields of the StatefulSets, as rendered by the Bitnami sub-charts of 6.0.0-beta.5: helm upgrade patches them
