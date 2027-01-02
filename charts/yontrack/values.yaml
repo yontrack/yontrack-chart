@@ -122,7 +122,7 @@ initContainers:
     # -- Image repository (including the registry)
     repository: busybox
     # Image tag
-    tag: 1.37.0
+    tag: 1.38.0
   # -- Resources for the init containers of Yontrack
   resources:
     limits:
