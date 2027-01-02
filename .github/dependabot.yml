@@ -1,0 +1,29 @@
+# Version updates (security updates are enabled in the settings of the repository)
+version: 2
+updates:
+  # The actions are pinned by commit SHA, with their tag in a comment, which Dependabot keeps in sync
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: ci
+
+  # The images of values.yaml (PostgreSQL, RabbitMQ, Keycloak, ...). The Yontrack images follow `appVersion`,
+  # updated by Yontrack's auto-versioning (.yontrack/ci.yaml). Major versions are left out: a new major of
+  # PostgreSQL needs a data migration, and the others an upgrade path, so they are upgraded by hand.
+  # A merged update still needs its own `chore: chart <version>` commit to be published (see CLAUDE.md)
+  - package-ecosystem: helm
+    directory: /charts/yontrack
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - version-update:semver-major
+    commit-message:
+      prefix: chore
